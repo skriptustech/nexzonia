@@ -16,32 +16,81 @@ const HOMES_PER_FIX: usize = 7;
 /// Kenney's straight road runs along Z; this turns it to run along X.
 const ROAD_ALONG_X: f32 = FRAC_PI_2;
 
-const SERVICE_SCALE: f32 = 1.2;
+/// A Kenney model: its file under assets/models/, the scale that fits it to the city's tiles, the
+/// centre of its footprint (some kits don't centre their models) and its height once scaled.
+#[derive(Clone, Copy)]
+struct Model {
+    path: &'static str,
+    scale: f32,
+    center: Vec2,
+    height: f32,
+}
+
+const fn m(path: &'static str, scale: f32, cx: f32, cz: f32, height: f32) -> Model {
+    Model { path, scale, center: Vec2::new(cx, cz), height: height * scale }
+}
+
 /// Each district's square (its centre tile) and the square's name, in DISTRICTS order. Districts
 /// are islands of (2 * HALF + 1) tiles, joined by bridges along the main road.
 const SQUARES: [(IVec2, &str); 2] = [(IVec2::new(0, 0), "Nex Square"), (IVec2::new(15, 0), "Harbor Square")];
 
-/// Each service's tile, the road tile in front of it, its model and the model's height, in LEVELS order.
-const SERVICES: [(IVec2, IVec2, &str, f32); 10] = [
-    // Old Town
-    (IVec2::new(-2, -1), IVec2::new(-2, 0), "building-small-c", 1.75),
-    (IVec2::new(3, 1), IVec2::new(3, 0), "building-garage", 0.55),
-    (IVec2::new(1, 3), IVec2::new(0, 3), "building-small-b", 1.63),
-    (IVec2::new(-1, -4), IVec2::new(0, -4), "building-small-a", 0.95),
-    (IVec2::new(-4, 1), IVec2::new(-4, 0), "building-small-d", 1.0),
-    // Harbor
-    (IVec2::new(16, -5), IVec2::new(15, -5), "building-garage", 0.55),
-    (IVec2::new(12, -1), IVec2::new(12, 0), "building-small-c", 1.75),
-    (IVec2::new(14, -3), IVec2::new(15, -3), "building-small-b", 1.63),
-    (IVec2::new(16, 4), IVec2::new(15, 4), "building-small-a", 0.95),
-    (IVec2::new(19, -1), IVec2::new(19, 0), "building-small-d", 1.0),
+/// Each service's tile, the road tile in front of it and its building, in LEVELS order.
+const SERVICES: [(IVec2, IVec2, Model); 10] = [
+    // Old Town: Nex Bank, Spaceport, Passport Office, City Records, Clock Tower.
+    (IVec2::new(-2, -1), IVec2::new(-2, 0), m("commercial/building-skyscraper-e", 0.8, 0.0, 0.0, 4.08)),
+    (IVec2::new(3, 1), IVec2::new(3, 0), m("industrial/building-j", 0.85, -0.435, 0.27, 0.86)),
+    (IVec2::new(1, 3), IVec2::new(0, 3), m("commercial/building-n", 0.55, 0.0, 0.0, 2.48)),
+    (IVec2::new(-1, -4), IVec2::new(0, -4), m("commercial/building-k", 0.6, 0.0, 0.0, 1.47)),
+    (IVec2::new(-4, 1), IVec2::new(-4, 0), m("commercial/building-skyscraper-b", 0.8, 0.0, 0.0, 4.48)),
+    // Harbor: Ferry Terminal, Harbor Radio, Customs House, Fish Market, Shipyard.
+    (IVec2::new(16, -5), IVec2::new(15, -5), m("commercial/building-e", 0.7, 0.0, 0.0, 0.89)),
+    (IVec2::new(12, -1), IVec2::new(12, 0), m("commercial/building-skyscraper-d", 0.75, 0.0, 0.0, 5.47)),
+    (IVec2::new(14, -3), IVec2::new(15, -3), m("industrial/building-o", 0.85, -0.44, 0.62, 0.92)),
+    (IVec2::new(16, 4), IVec2::new(15, 4), m("industrial/building-h", 0.8, -0.58, 0.275, 0.73)),
+    (IVec2::new(19, -1), IVec2::new(19, 0), m("industrial/building-m", 0.7, 0.0, 0.0, 1.52)),
 ];
 
 /// The top of service `i`.
 fn top(i: usize) -> Vec3 {
-    tile(SERVICES[i].0) + Vec3::Y * SERVICES[i].3 * SERVICE_SCALE
+    tile(SERVICES[i].0) + Vec3::Y * SERVICES[i].2.height
 }
-const HOMES: [&str; 4] = ["building-small-a", "building-small-b", "building-small-d", "building-garage"];
+
+/// Homes each district builds as its services are fixed: suburban houses in Old Town, town blocks in Harbor.
+const HOMES: [&[Model]; 2] = [
+    &[
+        m("suburban/building-type-a", 0.7, 0.0, 0.0, 0.83),
+        m("suburban/building-type-c", 0.7, 0.0, 0.0, 1.03),
+        m("suburban/building-type-e", 0.7, 0.0, 0.0, 1.14),
+        m("suburban/building-type-f", 0.65, 0.0, 0.0, 1.14),
+        m("suburban/building-type-k", 0.8, 0.0, 0.0, 1.15),
+    ],
+    &[
+        m("commercial/building-a", 0.9, 0.0, 0.0, 1.29),
+        m("commercial/building-c", 0.9, 0.0, 0.0, 0.89),
+        m("commercial/building-f", 0.9, 0.0, 0.0, 1.69),
+        m("commercial/building-g", 0.9, 0.0, 0.0, 1.69),
+    ],
+];
+const CONTAINERS: [Model; 2] =
+    [m("industrial/shipping-container-a", 0.8, 0.0, 0.0, 0.35), m("industrial/shipping-container-b", 0.8, 0.0, 0.0, 0.35)];
+
+/// Boats on the sea: model, where, heading, and the radius they circle at (0 stays moored).
+const BOATS: [(Model, Vec3, f32, f32); 5] = [
+    (m("watercraft/ship-ocean-liner-small", 0.22, 0.0, 3.04, 8.93), Vec3::new(16.0, -0.66, -8.4), FRAC_PI_2, 0.0),
+    (m("watercraft/boat-fishing-small", 0.3, 0.0, 0.0, 2.6), Vec3::new(16.6, -0.66, 8.0), 0.4, 0.0),
+    (m("watercraft/boat-sail-a", 0.3, 0.0, 0.1, 3.87), Vec3::new(19.0, -0.66, 9.6), 0.0, 2.2),
+    (m("watercraft/boat-tug-a", 0.3, 0.0, 0.0, 2.24), Vec3::new(23.4, -0.66, -2.0), 0.0, 1.4),
+    (m("watercraft/boat-sail-a", 0.3, 0.0, 0.1, 3.87), Vec3::new(-3.0, -0.66, 9.0), 0.0, 2.6),
+];
+
+/// Cars commuting back and forth along the roads (never through a square's fountain).
+const CARS: [(Model, Vec3, Vec3, f32); 5] = [
+    (m("cars/taxi", 0.22, 0.0, 0.0, 1.65), Vec3::new(1.0, 0.0, 0.0), Vec3::new(14.0, 0.0, 0.0), 0.0),
+    (m("cars/sedan", 0.22, 0.0, 0.0, 1.45), Vec3::new(14.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 0.5),
+    (m("cars/sedan", 0.22, 0.0, 0.0, 1.45), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 6.0), 0.2),
+    (m("cars/taxi", 0.22, 0.0, 0.0, 1.65), Vec3::new(-6.0, 0.0, 0.0), Vec3::new(-1.0, 0.0, 0.0), 0.7),
+    (m("cars/sedan", 0.22, 0.0, 0.0, 1.45), Vec3::new(15.0, 0.0, -6.0), Vec3::new(15.0, 0.0, -1.0), 0.4),
+];
 
 pub struct CityPlugin;
 
@@ -51,7 +100,7 @@ impl Plugin for CityPlugin {
             .insert_resource(GlobalAmbientLight { color: Color::srgb(1.0, 0.97, 0.92), brightness: 700.0, ..default() })
             .init_resource::<Shake>()
             .add_systems(Startup, setup)
-            .add_systems(Update, (frame_camera, dispatch, packets, fade, broken_service, grow, labels, population));
+            .add_systems(Update, (frame_camera, dispatch, packets, fade, broken_service, grow, labels, population, traffic_life));
     }
 }
 
@@ -59,9 +108,15 @@ impl Plugin for CityPlugin {
 struct Plot(usize);
 #[derive(Component)]
 struct Built;
-/// Scales a new home up from nothing; negative values wait first.
+/// Scales a new home up from nothing to its model's scale; negative progress waits first.
 #[derive(Component)]
-struct Grow(f32);
+struct Grow(f32, f32);
+/// A boat bobbing at `0`, circling at radius `1` from heading `2`.
+#[derive(Component)]
+struct Boat(Vec3, f32, f32);
+/// A car driving between two points; `2` is progress, running 0..2 (there and back).
+#[derive(Component)]
+struct Car(Vec3, Vec3, f32);
 #[derive(Component)]
 struct Packet {
     path: [Vec3; 3],
@@ -97,7 +152,7 @@ struct Fx {
     ring: Handle<Mesh>,
     packet: Handle<StandardMaterial>,
     fail: Handle<AudioSource>,
-    build: Handle<AudioSource>,
+    fixed: Handle<AudioSource>,
 }
 
 fn tile(p: IVec2) -> Vec3 {
@@ -106,6 +161,12 @@ fn tile(p: IVec2) -> Vec3 {
 
 fn model(assets: &AssetServer, name: &str) -> WorldAssetRoot {
     WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb"))))
+}
+
+/// Where a model goes so its footprint is centred on `at`, turned by `turn`.
+fn placed(model: &Model, at: Vec3, turn: Quat) -> Transform {
+    let offset = turn * Vec3::new(model.center.x, 0.0, model.center.y) * model.scale;
+    Transform::from_translation(at - offset).with_rotation(turn).with_scale(Vec3::splat(model.scale))
 }
 
 /// The district whose island holds tile `p`.
@@ -220,19 +281,25 @@ fn setup(
             } else if services.contains(&p) || all_plots.contains(&p) {
                 commands.spawn((model(&assets, "grass"), at));
             } else {
-                let roll = rand();
+                let (roll, turn) = (rand(), Quat::from_rotation_y((rand() * 4.0).floor() * FRAC_PI_2));
+                // Harbor's spare land is a container yard; Old Town's is parkland.
+                if district_of(p) == Some(1) && roll < 0.14 {
+                    commands.spawn((model(&assets, "grass"), at));
+                    let c = &CONTAINERS[(roll * 100.0) as usize % CONTAINERS.len()];
+                    commands.spawn((model(&assets, c.path), placed(c, tile(p) + Vec3::Y * 0.05, turn)));
+                    continue;
+                }
                 let name = if roll < 0.12 { "grass-trees-tall" } else if roll < 0.32 { "grass-trees" } else { "grass" };
-                let turn = Quat::from_rotation_y((rand() * 4.0).floor() * FRAC_PI_2);
                 commands.spawn((model(&assets, name), at.with_rotation(turn)));
             }
         }
     }
 
     let sphere = meshes.add(Sphere::new(1.0).mesh().ico(2).unwrap());
-    for (i, (p, road, name, _)) in SERVICES.iter().enumerate() {
+    for (i, (p, road, building)) in SERVICES.iter().enumerate() {
         let facing = (*road - *p).as_vec2();
         let turn = Quat::from_rotation_y(facing.x.atan2(facing.y));
-        commands.spawn((model(&assets, name), Transform::from_translation(tile(*p)).with_rotation(turn).with_scale(Vec3::splat(SERVICE_SCALE))));
+        commands.spawn((model(&assets, building.path), placed(building, tile(*p), turn)));
         commands.spawn((
             Mesh3d(sphere.clone()),
             MeshMaterial3d(materials.add(StandardMaterial {
@@ -247,6 +314,12 @@ fn setup(
     }
     for (c, name) in SQUARES {
         tag(&mut commands, &fonts, name, tile(c) + Vec3::Y * 0.8, None);
+    }
+    for (boat, at, heading, radius) in BOATS {
+        commands.spawn((model(&assets, boat.path), placed(&boat, at, Quat::from_rotation_y(heading)), Boat(at, radius, heading)));
+    }
+    for (car, from, to, start) in CARS.iter() {
+        commands.spawn((model(&assets, car.path), placed(car, *from, Quat::IDENTITY), Car(*from, *to, *start)));
     }
 
     commands.spawn((
@@ -298,8 +371,8 @@ fn setup(
             emissive: LinearRgba::rgb(0.8, 3.5, 4.5),
             ..default()
         }),
-        fail: assets.load("sounds/removal-a.ogg"),
-        build: assets.load("sounds/placement-a.ogg"),
+        fail: assets.load("sounds/fail.ogg"),
+        fixed: assets.load("sounds/fixed.ogg"),
     });
 }
 
@@ -350,7 +423,7 @@ fn frame_camera(
 
 fn dispatch(mut commands: Commands, mut sent: MessageReader<Dispatch>, game: Res<Game>, fx: Res<Fx>) {
     for Dispatch(row, case) in sent.read() {
-        let (service, road, _, _) = SERVICES[game.lvl];
+        let (service, road, _) = SERVICES[game.lvl];
         let (s, r) = (tile(service), tile(road));
         let lift = Vec3::Y * 0.25;
         let start = square(game.lvl) + lift;
@@ -491,19 +564,17 @@ fn grow(
                 continue;
             }
             let pick = (at.translation.x * 7.0 + at.translation.z * 13.0).abs() as usize;
+            let homes = HOMES[LEVELS[plot.0].district];
+            let home = &homes[pick % homes.len()];
             let start = if *loaded { -0.25 * n as f32 - 0.6 } else { 1.0 };
+            let mut t = placed(home, at.translation, Quat::from_rotation_y((pick % 4) as f32 * FRAC_PI_2));
+            t.scale = Vec3::splat((start.clamp(0.0, 1.0) * home.scale).max(0.001));
             commands.entity(e).insert(Built);
-            commands.spawn((
-                model(&assets, HOMES[pick % HOMES.len()]),
-                Transform::from_translation(at.translation)
-                    .with_rotation(Quat::from_rotation_y((pick % 4) as f32 * FRAC_PI_2))
-                    .with_scale(Vec3::splat(start.clamp(0.0, 1.0).max(0.001))),
-                Grow(start),
-            ));
+            commands.spawn((model(&assets, home.path), t, Grow(start, home.scale)));
             n += 1;
         }
         if n > 0 && *loaded {
-            commands.spawn((AudioPlayer::new(fx.build.clone()), PlaybackSettings::DESPAWN));
+            commands.spawn((AudioPlayer::new(fx.fixed.clone()), PlaybackSettings::DESPAWN));
         }
         *loaded = true;
     }
@@ -511,9 +582,9 @@ fn grow(
         g.0 += time.delta_secs() * 2.5;
         let k = g.0.clamp(0.0, 1.0);
         // Overshoot a little, then settle.
-        t.scale = Vec3::splat((k * (1.0 + 0.3 * (k * PI).sin())).max(0.001));
+        t.scale = Vec3::splat((k * (1.0 + 0.3 * (k * PI).sin()) * g.1).max(0.001));
         if g.0 >= 1.0 {
-            t.scale = Vec3::ONE;
+            t.scale = Vec3::splat(g.1);
             commands.entity(e).remove::<Grow>();
         }
     }
@@ -576,5 +647,28 @@ fn population(
         if t.0 != want {
             t.0 = want;
         }
+    }
+}
+
+/// Boats bob and some circle; cars drive to the end of their road and back, keeping to the right.
+fn traffic_life(time: Res<Time>, mut boats: Query<(&Boat, &mut Transform), Without<Car>>, mut cars: Query<(&mut Car, &mut Transform), Without<Boat>>) {
+    let (t, dt) = (time.elapsed_secs(), time.delta_secs());
+    for (Boat(at, radius, heading), mut tr) in &mut boats {
+        let angle = t * 0.12 + heading;
+        let center = at + Vec3::new(angle.cos(), 0.0, angle.sin()) * *radius;
+        tr.translation.x = center.x;
+        tr.translation.z = center.z;
+        tr.translation.y = at.y + (t * 1.6 + at.x).sin() * 0.03;
+        let yaw = if *radius > 0.0 { -angle } else { *heading };
+        tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_z((t * 1.3 + at.z).sin() * 0.04);
+    }
+    for (mut car, mut tr) in &mut cars {
+        let length = car.0.distance(car.1).max(0.1);
+        car.2 = (car.2 + dt * 1.2 / length) % 2.0;
+        let (from, to, k) = if car.2 < 1.0 { (car.0, car.1, car.2) } else { (car.1, car.0, car.2 - 1.0) };
+        let dir = (to - from).normalize_or_zero();
+        let right = Vec3::new(-dir.z, 0.0, dir.x) * 0.18;
+        tr.translation = from.lerp(to, k) + right + Vec3::Y * 0.11;
+        tr.rotation = Quat::from_rotation_y(dir.x.atan2(dir.z));
     }
 }

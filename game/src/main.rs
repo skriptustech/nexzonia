@@ -147,7 +147,14 @@ fn main() {
         .run();
 }
 
-fn act(ev: On<Activate>, acts: Query<&Act>, mut game: ResMut<Game>, mut next: ResMut<NextRequest>) {
+fn act(
+    ev: On<Activate>,
+    acts: Query<&Act>,
+    mut game: ResMut<Game>,
+    mut next: ResMut<NextRequest>,
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+) {
     let Ok(&act) = acts.get(ev.entity) else { return };
     match act {
         Act::Line(i) => game.open = if game.open == Some(i) { None } else { Some(i) },
@@ -156,6 +163,7 @@ fn act(ev: On<Activate>, acts: Query<&Act>, mut game: ResMut<Game>, mut next: Re
             if game.picks[i] != j {
                 game.picks[i] = j;
                 game.verified.fill(false);
+                commands.spawn((AudioPlayer::new(assets.load("sounds/deploy.ogg")), PlaybackSettings::DESPAWN));
             }
         }
         Act::Go if game.locked() => {}
