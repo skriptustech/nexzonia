@@ -28,5 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
       - name: Every level starts broken and has exactly one fix
         run: cargo test -p nex-levels

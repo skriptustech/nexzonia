@@ -21,4 +21,8 @@ python3 -m http.server -d dist 8000
 
 `web/build.sh` with no argument makes the small release build (needs `npx` for wasm-opt).
 
+## Deploy
+
+Every push to `main` runs `.github/workflows/deploy.yml`: level tests, release build, then `wrangler deploy` to Cloudflare (`wrangler.jsonc` serves `dist/` as static files). It needs two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
 Agents: see [AGENTS.md](AGENTS.md).

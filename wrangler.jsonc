@@ -1,0 +1,6 @@
+// Cloudflare serves the built game (web/build.sh -> dist/) as static files.
+{
+  "name": "nexzonia",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist" }
+}
