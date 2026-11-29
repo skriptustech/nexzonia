@@ -23,6 +23,6 @@ python3 -m http.server -d dist 8000
 
 ## Deploy
 
-Every push to `main` runs `.github/workflows/deploy.yml`: level tests, release build, then `wrangler deploy` to Cloudflare (`wrangler.jsonc` serves `dist/` as static files). It needs two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+Every push to `main` runs `.github/workflows/deploy.yml`: level tests, release build, then `wrangler deploy` to Cloudflare (`wrangler.jsonc` serves `dist/` as static files at [nexzonia.com](https://nexzonia.com) and www.nexzonia.com). It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (with Workers Scripts Edit on the account and Workers Routes Edit on the nexzonia.com zone) and `CLOUDFLARE_ACCOUNT_ID`.
 
 Agents: see [AGENTS.md](AGENTS.md).
