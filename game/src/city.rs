@@ -6,7 +6,7 @@ use bevy::{
     camera::ScalingMode, core_pipeline::tonemapping::Tonemapping, light::CascadeShadowConfigBuilder, prelude::*,
     window::PrimaryWindow,
 };
-use nex_levels::LEVELS;
+use nex_levels::{DISTRICTS, LEVELS};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 pub const PANEL_WIDTH: f32 = 460.0;
@@ -17,13 +17,24 @@ const HOMES_PER_FIX: usize = 7;
 const ROAD_ALONG_X: f32 = FRAC_PI_2;
 
 const SERVICE_SCALE: f32 = 1.2;
+/// Each district's square (its centre tile) and the square's name, in DISTRICTS order. Districts
+/// are islands of (2 * HALF + 1) tiles, joined by bridges along the main road.
+const SQUARES: [(IVec2, &str); 2] = [(IVec2::new(0, 0), "Nex Square"), (IVec2::new(15, 0), "Harbor Square")];
+
 /// Each service's tile, the road tile in front of it, its model and the model's height, in LEVELS order.
-const SERVICES: [(IVec2, IVec2, &str, f32); 5] = [
+const SERVICES: [(IVec2, IVec2, &str, f32); 10] = [
+    // Old Town
     (IVec2::new(-2, -1), IVec2::new(-2, 0), "building-small-c", 1.75),
     (IVec2::new(3, 1), IVec2::new(3, 0), "building-garage", 0.55),
     (IVec2::new(1, 3), IVec2::new(0, 3), "building-small-b", 1.63),
     (IVec2::new(-1, -4), IVec2::new(0, -4), "building-small-a", 0.95),
     (IVec2::new(-4, 1), IVec2::new(-4, 0), "building-small-d", 1.0),
+    // Harbor
+    (IVec2::new(16, -5), IVec2::new(15, -5), "building-garage", 0.55),
+    (IVec2::new(12, -1), IVec2::new(12, 0), "building-small-c", 1.75),
+    (IVec2::new(14, -3), IVec2::new(15, -3), "building-small-b", 1.63),
+    (IVec2::new(16, 4), IVec2::new(15, 4), "building-small-a", 0.95),
+    (IVec2::new(19, -1), IVec2::new(19, 0), "building-small-d", 1.0),
 ];
 
 /// The top of service `i`.
@@ -97,8 +108,22 @@ fn model(assets: &AssetServer, name: &str) -> WorldAssetRoot {
     WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb"))))
 }
 
+/// The district whose island holds tile `p`.
+fn district_of(p: IVec2) -> Option<usize> {
+    SQUARES.iter().position(|(c, _)| (p - *c).abs().max_element() <= HALF)
+}
+
+/// Roads cross each island through its square; bridges carry the east-west road between islands.
 fn is_road(p: IVec2) -> bool {
-    p.x == 0 || p.y == 0
+    match district_of(p) {
+        Some(d) => p.x == SQUARES[d].0.x || p.y == SQUARES[d].0.y,
+        None => p.y == 0 && p.x > SQUARES[0].0.x && p.x < SQUARES[SQUARES.len() - 1].0.x,
+    }
+}
+
+/// The square of the district service `i` belongs to.
+fn square(i: usize) -> Vec3 {
+    tile(SQUARES[LEVELS[i].district].0)
 }
 
 fn setup(
@@ -124,36 +149,55 @@ fn setup(
         CascadeShadowConfigBuilder { num_cascades: 1, maximum_distance: 80.0, ..default() }.build(),
     ));
 
-    // The island: earth, a sandy rim and the sea, under the tiles.
-    let mut slab = |size: Vec3, y: f32, color: Color| {
+    assert_eq!(SERVICES.len(), LEVELS.len(), "every level needs a service on the map");
+    assert_eq!(SQUARES.len(), DISTRICTS.len(), "every district needs an island");
+
+    // The islands: earth and a sandy rim under each district's tiles, in one sea.
+    let mut slab = |size: Vec3, at: Vec3, color: Color| {
         commands.spawn((
             Mesh3d(meshes.add(Cuboid::from_size(size))),
             MeshMaterial3d(materials.add(StandardMaterial { base_color: color, perceptual_roughness: 0.9, ..default() })),
-            Transform::from_xyz(-0.0, y, 0.0),
+            Transform::from_translation(at),
         ));
     };
     let side = (2 * HALF + 1) as f32;
-    slab(Vec3::new(side, 0.6, side), -0.3, Color::srgb(0.55, 0.4, 0.27));
-    slab(Vec3::new(side + 0.8, 0.3, side + 0.8), -0.45, Color::srgb(0.92, 0.85, 0.64));
-    slab(Vec3::new(300.0, 0.1, 300.0), -0.62, Color::srgb(0.29, 0.62, 0.78));
+    for (c, _) in SQUARES {
+        slab(Vec3::new(side, 0.6, side), tile(c) - Vec3::Y * 0.3, Color::srgb(0.55, 0.4, 0.27));
+        slab(Vec3::new(side + 0.8, 0.3, side + 0.8), tile(c) - Vec3::Y * 0.45, Color::srgb(0.92, 0.85, 0.64));
+    }
+    slab(Vec3::new(400.0, 0.1, 400.0), Vec3::new(0.0, -0.62, 0.0), Color::srgb(0.29, 0.62, 0.78));
 
-    // Plots for homes: tiles beside a road. Each fix builds the plots nearest its service.
-    let services: Vec<IVec2> = SERVICES.iter().map(|s| s.0).collect();
-    let mut plots: Vec<IVec2> = vec![];
-    for x in -HALF..=HALF {
-        for z in -HALF..=HALF {
-            let p = IVec2::new(x, z);
-            let beside_road = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y].iter().any(|d| is_road(p + *d));
-            if !is_road(p) && beside_road && !services.contains(&p) {
-                plots.push(p);
+    // Every tile of every island, plus the bridges between them.
+    let mut tiles: Vec<IVec2> = vec![];
+    for (c, _) in SQUARES {
+        for x in -HALF..=HALF {
+            for z in -HALF..=HALF {
+                tiles.push(c + IVec2::new(x, z));
             }
         }
     }
+    let bridges = (SQUARES[0].0.x..SQUARES[SQUARES.len() - 1].0.x).map(|x| IVec2::new(x, 0)).filter(|p| district_of(*p).is_none());
+
+    // Plots for homes: tiles beside a road. Each fix builds the plots of its district nearest its service.
+    let services: Vec<IVec2> = SERVICES.iter().map(|s| s.0).collect();
+    let mut plots: Vec<IVec2> = tiles
+        .iter()
+        .copied()
+        .filter(|&p| {
+            let beside_road = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y].iter().any(|d| district_of(p + *d).is_some() && is_road(p + *d));
+            !is_road(p) && beside_road && !services.contains(&p)
+        })
+        .collect();
+    let all_plots = plots.clone();
     let mut groups: Vec<(IVec2, usize)> = vec![];
     for (lvl, s) in services.iter().enumerate() {
-        plots.sort_by_key(|p| std::cmp::Reverse((*p - *s).length_squared()));
-        for _ in 0..HOMES_PER_FIX.min(plots.len()) {
-            groups.push((plots.pop().unwrap(), lvl));
+        let district = district_of(*s);
+        plots.sort_by_key(|p| (district_of(*p) == district, std::cmp::Reverse((*p - *s).length_squared())));
+        for _ in 0..HOMES_PER_FIX {
+            match plots.last() {
+                Some(p) if district_of(*p) == district => groups.push((plots.pop().unwrap(), lvl)),
+                _ => break,
+            }
         }
     }
 
@@ -162,11 +206,10 @@ fn setup(
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (seed >> 8) as f32 / (1 << 24) as f32
     };
-    for x in -HALF..=HALF {
-        for z in -HALF..=HALF {
-            let p = IVec2::new(x, z);
+    for p in tiles.iter().copied().chain(bridges) {
+        {
             let at = Transform::from_translation(tile(p));
-            if p == IVec2::ZERO {
+            if SQUARES.iter().any(|(c, _)| *c == p) {
                 commands.spawn((model(&assets, "pavement-fountain"), at));
             } else if is_road(p) {
                 let name = if (p.x + p.y).abs() % 3 == 0 { "road-straight-lightposts" } else { "road-straight" };
@@ -174,7 +217,7 @@ fn setup(
                 commands.spawn((model(&assets, name), at.with_rotation(Quat::from_rotation_y(turn))));
             } else if let Some((_, lvl)) = groups.iter().find(|g| g.0 == p) {
                 commands.spawn((model(&assets, "grass"), at, Plot(*lvl)));
-            } else if services.contains(&p) || plots.contains(&p) {
+            } else if services.contains(&p) || all_plots.contains(&p) {
                 commands.spawn((model(&assets, "grass"), at));
             } else {
                 let roll = rand();
@@ -202,7 +245,9 @@ fn setup(
         ));
         tag(&mut commands, &fonts, LEVELS[i].title, top(i) + Vec3::Y * 0.5, Some(i));
     }
-    tag(&mut commands, &fonts, "Nex Square", Vec3::Y * 0.8, None);
+    for (c, name) in SQUARES {
+        tag(&mut commands, &fonts, name, tile(c) + Vec3::Y * 0.8, None);
+    }
 
     commands.spawn((
         Mesh3d(meshes.add(Cone { radius: 0.22, height: 0.45 })),
@@ -228,7 +273,16 @@ fn setup(
     }
 
     commands.spawn((
-        Node { position_type: PositionType::Absolute, left: px(16), top: px(10), flex_direction: FlexDirection::Column, ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(12),
+            top: px(10),
+            padding: UiRect::axes(px(10), px(6)),
+            border_radius: BorderRadius::all(px(10)),
+            flex_direction: FlexDirection::Column,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.72)),
         children![
             (Text::new("NEX"), fonts.title(34.0), TextColor(Color::srgb(0.12, 0.16, 0.24))),
             (Text::new(""), fonts.body(14.0), TextColor(Color::srgb(0.2, 0.24, 0.32)), Node::default(), PopulationText),
@@ -286,7 +340,8 @@ fn frame_camera(
         ortho.viewport_origin = center;
     }
     let dt = time.delta_secs();
-    *focus = focus.lerp(tile(SERVICES[game.lvl].0) * 0.35, 1.0 - (-dt * 3.0).exp());
+    let square = square(game.lvl);
+    *focus = focus.lerp(square + (tile(SERVICES[game.lvl].0) - square) * 0.35, 1.0 - (-dt * 3.0).exp());
     let t = time.elapsed_secs();
     let jolt = Vec3::new((t * 91.0).sin(), (t * 77.0).sin(), (t * 83.0).cos()) * shake.0 * 0.25;
     shake.0 = (shake.0 - dt * 1.5).max(0.0);
@@ -298,11 +353,12 @@ fn dispatch(mut commands: Commands, mut sent: MessageReader<Dispatch>, game: Res
         let (service, road, _, _) = SERVICES[game.lvl];
         let (s, r) = (tile(service), tile(road));
         let lift = Vec3::Y * 0.25;
+        let start = square(game.lvl) + lift;
         commands.spawn((
             Mesh3d(fx.sphere.clone()),
             MeshMaterial3d(fx.packet.clone()),
-            Transform::from_translation(lift).with_scale(Vec3::splat(0.12)),
-            Packet { path: [lift, r + lift, r.lerp(s, 0.5) + lift], d: 0.0, row: Some(row.clone()), case: *case },
+            Transform::from_translation(start).with_scale(Vec3::splat(0.12)),
+            Packet { path: [start, r + lift, r.lerp(s, 0.5) + lift], d: 0.0, row: Some(row.clone()), case: *case },
         ));
     }
 }
@@ -489,6 +545,8 @@ fn labels(
             ("⚠ ", Color::srgb(0.88, 0.34, 0.12))
         } else if game.stars[i] > 0 {
             ("✓ ", Color::srgb(0.12, 0.54, 0.3))
+        } else if DISTRICTS[LEVELS[i].district].pro && !game.pro {
+            ("Pro · ", Color::srgba(0.3, 0.2, 0.55, 0.8))
         } else {
             ("", Color::srgba(0.08, 0.1, 0.14, 0.75))
         };
@@ -503,6 +561,7 @@ fn labels(
 }
 
 fn population(
+    game: Res<Game>,
     built: Query<(), With<Built>>,
     window: Query<&Window, With<PrimaryWindow>>,
     mut text: Query<(&mut Text, &mut Node), With<PopulationText>>,
@@ -512,7 +571,8 @@ fn population(
         if node.display != display {
             node.display = display;
         }
-        let want = format!("City of Nex · Old Town · population {}", 120 + built.iter().count() * 40);
+        let district = DISTRICTS[game.level().district].name;
+        let want = format!("City of Nex · {district} · population {}", 120 + built.iter().count() * 40);
         if t.0 != want {
             t.0 = want;
         }

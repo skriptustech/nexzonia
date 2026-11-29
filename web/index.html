@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nexzonia</title>
+<script>if (location.hostname.startsWith("www.")) location.replace(location.href.replace("://www.", "://"));</script>
 <style>
   html, body { margin: 0; height: 100%; background: #bfe3f2; overflow: hidden; font: 16px system-ui, sans-serif; }
   #nex { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
@@ -15,6 +16,20 @@
 <canvas id="nex"></canvas>
 <script type="module">
   import init from "./nex.js";
+
+  // Bring the account into the browser before the game reads it: who you are, Pro, and your stars.
+  // The server merges saves (best stars win), so sending ours and keeping its answer syncs both ways.
+  // Offline, or with no server, the game plays on with what the browser already has.
+  try {
+    const me = await fetch("/api/me").then((r) => r.json());
+    localStorage.setItem("nex.signed-in", me.signedIn ? "1" : "0");
+    localStorage.setItem("nex.pro", me.pro ? "1" : "0");
+    if (me.signedIn) {
+      const stars = localStorage.getItem("nex.old-town.stars") ?? "";
+      const synced = await fetch("/api/progress", { method: "PUT", body: JSON.stringify({ stars }) }).then((r) => r.json());
+      localStorage.setItem("nex.old-town.stars", synced.stars);
+    }
+  } catch {}
   // Bevy hands control to the browser by throwing; anything else is a real failure.
   const ready = () => setTimeout(() => document.getElementById("loading")?.remove(), 1500);
   init().then(ready, (e) => { ready(); if (!String(e).includes("Using exceptions for control flow")) throw e; });

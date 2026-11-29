@@ -1,5 +1,11 @@
 //! The puzzles of Nex. Pure Rust with no engine, so the game and (later) the server share it.
 
+pub struct District {
+    pub name: &'static str,
+    /// Needs the Pro pass.
+    pub pro: bool,
+}
+
 pub enum Line {
     Fixed(&'static str),
     Choice(&'static [&'static str]),
@@ -13,6 +19,8 @@ pub struct Case {
 }
 
 pub struct Level {
+    /// Index into DISTRICTS.
+    pub district: usize,
     pub title: &'static str,
     pub story: &'static str,
     pub spec: &'static str,
@@ -96,6 +104,12 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn levels_are_grouped_by_district() {
+        assert!(LEVELS.windows(2).all(|w| w[0].district <= w[1].district));
+        assert!(LEVELS.iter().all(|l| l.district < DISTRICTS.len()));
     }
 
     #[test]

@@ -24,6 +24,6 @@ if [ "$profile" = release ]; then
   fi
 fi
 
-cp web/index.html dist/
+cp web/index.html web/account.html dist/
 cp -r game/assets dist/assets
 echo "dist/ ready: $(du -sh dist | cut -f1)"

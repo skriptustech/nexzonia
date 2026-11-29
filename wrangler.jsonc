@@ -1,8 +1,13 @@
-// Cloudflare serves the built game (web/build.sh -> dist/) as static files at nexzonia.com.
+// nexzonia.com: the built game (web/build.sh -> dist/) as static files, and the Rust game
+// server (server/) for /api/*: sign-in, cloud saves and the Pro pass.
 {
   "name": "nexzonia",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./dist" },
+  "main": "server/build/worker/shim.mjs",
+  "build": { "command": "cd server && worker-build --release" },
+  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  // No database_id: wrangler creates the database on the first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "nexzonia", "migrations_dir": "server/migrations" }],
   "routes": [
     { "pattern": "nexzonia.com", "custom_domain": true },
     { "pattern": "www.nexzonia.com", "custom_domain": true }

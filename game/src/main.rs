@@ -5,7 +5,7 @@ mod city;
 mod panel;
 
 use bevy::{asset::AssetMetaCheck, prelude::*, ui_widgets::Activate};
-use nex_levels::{LEVELS, Level, Outcome};
+use nex_levels::{DISTRICTS, LEVELS, Level, Outcome};
 
 /// What the shift is doing right now.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -38,14 +38,22 @@ pub struct Game {
     pub phase: Phase,
     /// Newest first.
     pub log: Vec<LogRow>,
-    /// Stars earned per level; 0 means not fixed yet. Saved in the browser.
+    /// Stars earned per level; 0 means not fixed yet. Saved in the browser and, when signed in, the account.
     pub stars: Vec<u8>,
+    /// Signed in, and with the Pro pass: both read from the account when the page loads.
+    pub signed_in: bool,
+    pub pro: bool,
     rng: u32,
 }
 
 impl Game {
     pub fn level(&self) -> &'static Level {
         &LEVELS[self.lvl]
+    }
+
+    /// The shift is in a Pro district and this player has no Pro pass.
+    pub fn locked(&self) -> bool {
+        DISTRICTS[self.level().district].pro && !self.pro
     }
 
     fn start(&mut self, lvl: usize) {
@@ -95,6 +103,10 @@ pub enum Act {
     Pause,
     Next,
     Retry,
+    /// Back to the first shift.
+    Replay,
+    /// The account page: sign in, Pro pass, subscription.
+    Account,
 }
 
 fn main() {
@@ -109,6 +121,8 @@ fn main() {
         phase: Phase::Briefing,
         log: vec![],
         stars,
+        signed_in: save::flag("nex.signed-in"),
+        pro: save::flag("nex.pro"),
         rng: 0x9E37_79B9,
     };
     game.start(game.stars.iter().position(|&s| s == 0).unwrap_or(0));
@@ -144,6 +158,7 @@ fn act(ev: On<Activate>, acts: Query<&Act>, mut game: ResMut<Game>, mut next: Re
                 game.verified.fill(false);
             }
         }
+        Act::Go if game.locked() => {}
         Act::Go => {
             game.phase = Phase::Live;
             next.0 = 0.8;
@@ -157,6 +172,8 @@ fn act(ev: On<Activate>, acts: Query<&Act>, mut game: ResMut<Game>, mut next: Re
             let n = game.lvl;
             game.start(n);
         }
+        Act::Replay => game.start(0),
+        Act::Account => save::open_account(),
     }
 }
 
@@ -213,16 +230,33 @@ fn receive(mut arrived: MessageReader<Arrived>, mut game: ResMut<Game>) {
             let lvl = game.lvl;
             game.stars[lvl] = game.stars[lvl].max(stars);
             game.phase = Phase::Won;
-            save::store(&game.stars);
+            save::store(&game.stars, game.signed_in);
         } else if game.trust == 0 {
             game.phase = Phase::Lost;
         }
     }
 }
 
-/// Progress lives in the browser for now; accounts come with the server.
+/// Progress lives in the browser, and in the player's account when signed in. The page
+/// (web/index.html) syncs the account into the browser before the game starts.
 mod save {
+    /// Every district's stars, despite the name (kept so earlier saves still load).
     const KEY: &str = "nex.old-town.stars";
+
+    /// A "1" the page stored, such as nex.pro.
+    pub fn flag(_key: &str) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        return storage().and_then(|s| s.get_item(_key).ok().flatten()).as_deref() == Some("1");
+        #[cfg(not(target_arch = "wasm32"))]
+        false
+    }
+
+    pub fn open_account() {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(w) = web_sys::window() {
+            let _ = w.location().set_href("/account");
+        }
+    }
 
     pub fn load(n: usize) -> Vec<u8> {
         let mut stars = vec![0; n];
@@ -235,11 +269,19 @@ mod save {
         stars
     }
 
-    pub fn store(stars: &[u8]) {
+    pub fn store(stars: &[u8], _signed_in: bool) {
         let _text = stars.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
         #[cfg(target_arch = "wasm32")]
         if let Some(s) = storage() {
             let _ = s.set_item(KEY, &_text);
+        }
+        // Fire and forget: the server keeps the best stars, so a lost save is caught up by the next.
+        #[cfg(target_arch = "wasm32")]
+        if _signed_in && let Some(w) = web_sys::window() {
+            let init = web_sys::RequestInit::new();
+            init.set_method("PUT");
+            init.set_body(&format!("{{\"stars\":\"{_text}\"}}").into());
+            let _ = w.fetch_with_str_and_init("/api/progress", &init);
         }
     }
 
