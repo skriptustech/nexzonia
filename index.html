@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexzonia</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --panel: #ffffff; --ink: #1d1b19; --muted: #6b6560; --line: #e2ddd6;
+    --accent: #3a5bd9; --ok: #1f8a4c; --bad: #c8372d; --code-bg: #faf8f5; --pick: #e8edff; --on-accent: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141312; --panel: #1e1c1a; --ink: #ece8e2; --muted: #9a938b; --line: #34302c;
+      --accent: #8ea4ff; --ok: #4cc27f; --bad: #ff6b5e; --code-bg: #191715; --pick: #262c45; --on-accent: #10142a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 16px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+  h1 small { color: var(--muted); font-weight: 500; }
+  .meter { flex: 1; min-width: 160px; }
+  .meter label { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--ok); transition: width .3s, background .3s; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 14px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; position: relative; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  .spec { font-size: 17px; margin: 0 0 16px; }
+  .code { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; }
+  .ln { display: block; width: 100%; text-align: left; white-space: pre; padding: 2px 12px; border: 0; border-radius: 0; background: none; font: inherit; color: inherit; }
+  button.ln { border-left: 3px dashed var(--accent); }
+  button.ln:hover, button.ln[aria-expanded="true"] { background: var(--pick); }
+  button.ln::after { content: "  ✎"; color: var(--accent); }
+  .opts { padding: 4px 12px 8px 24px; display: grid; gap: 4px; }
+  .opts button { text-align: left; white-space: pre; font: inherit; padding: 4px 10px; }
+  .opts button[aria-current="true"] { border-color: var(--accent); }
+  .tip { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .deployed { animation: flash .8s; }
+  @keyframes flash { from { background: var(--pick); } }
+  ol.log { list-style: none; margin: 0; padding: 0; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .log li { padding: 6px 8px; border-radius: 6px; margin-bottom: 4px; animation: drop .25s; overflow-wrap: anywhere; }
+  .log li.pass { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .log li.fail { background: color-mix(in srgb, var(--bad) 15%, transparent); }
+  .log b { font-weight: 700; }
+  .log .pass b { color: var(--ok); } .log .fail b { color: var(--bad); }
+  @keyframes drop { from { transform: translateY(-8px); opacity: 0; } }
+  .shake { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  #trafficPanel { min-height: 360px; }
+  .overlay { position: absolute; inset: 0; background: var(--panel); border-radius: 12px; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 24px; }
+  .overlay[hidden] { display: none; }
+  .overlay h3 { margin: 0; font-size: 22px; }
+  .overlay p { margin: 0; }
+  .stars { font-size: 28px; color: #e0a800; letter-spacing: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>NEXZONIA <small id="title"></small></h1>
+    <div class="meter"><label><span>City trust</span><span id="trustNum">100</span></label><div class="bar"><i id="trust" style="width:100%"></i></div></div>
+    <div class="meter"><label><span>Verified requests</span><span id="verNum">0</span></label><div class="bar"><i id="ver" style="width:0;background:var(--accent)"></i></div></div>
+    <button id="pause" aria-keyshortcuts="Space">Pause</button>
+  </header>
+  <div class="grid">
+    <section>
+      <h2>What this service must do</h2>
+      <p class="spec" id="spec"></p>
+      <h2>Live code</h2>
+      <div class="code" id="code"></div>
+      <p class="tip">Lines marked ✎ can be changed. Pick a new version and it deploys instantly.</p>
+    </section>
+    <section id="trafficPanel">
+      <h2>Live traffic</h2>
+      <ol class="log" id="log" aria-live="polite"></ol>
+      <div class="overlay" id="overlay"></div>
+    </section>
+  </div>
+</main>
+<script>
+// A level is a tiny service: a plain-English spec, code whose ✎ lines are arrays of
+// options (the first one is what's live at the start), and the requests it must serve.
+const LEVELS = [
+  {
+    title: "Nexzonia Post",
+    story: "The post office's shipping calculator is live, but customers keep complaining.",
+    spec: "Orders of $50 or more ship free. All other orders pay $5 shipping.",
+    call: "shipping", ms: 2600,
+    lines: [
+      "function shipping(total) {",
+      ["  if (total > 50) return 0;", "  if (total >= 50) return 0;", "  if (total < 50) return 0;"],
+      ["  return 5;", "  return 0;"],
+      "}",
+    ],
+    cases: [[[20], 5], [[75], 0], [[50], 0], [[49], 5], [[120], 0], [[50], 0]],
+    lesson: ["Edges hide bugs",
+      "The spec said “50 or more”; the code said “more than 50”. Bugs love edges: the exact limit, zero, the first and last item. Engineers call this a boundary or off-by-one bug, and they always test right at the edge."],
+  },
+  {
+    title: "Nexzonia School",
+    story: "Report cards show averages that are slightly off. Parents are not happy.",
+    spec: "Return the average of all the scores.",
+    call: "average", ms: 2500,
+    lines: [
+      "function average(scores) {",
+      "  let sum = 0;",
+      ["  for (let i = 1; i < scores.length; i++) {", "  for (let i = 0; i < scores.length; i++) {", "  for (let i = 0; i <= scores.length; i++) {"],
+      ["    sum = sum + scores[i];", "    sum = scores[i];"],
+      "  }",
+      ["  return sum / scores.length;", "  return sum / (scores.length - 1);"],
+      "}",
+    ],
+    cases: [[[[80, 90, 100]], 90], [[[50, 50]], 50], [[[100, 0]], 50], [[[10]], 10], [[[70, 80]], 75], [[[60, 90, 90]], 80]],
+    lesson: ["Computers count from 0",
+      "The first item in a list is item 0. The loop started at 1 and quietly skipped the first score. When an answer is a bit off rather than wildly wrong, check where loops start and stop."],
+  },
+  {
+    title: "Welcome Kiosk",
+    story: "The kiosk at the city gate greets visitors. Some get a very strange welcome.",
+    spec: "Greet visitors by name, like “Hello, Ana!”. If the name is empty, say “Hello, stranger!”.",
+    call: "greet", ms: 2400,
+    lines: [
+      "function greet(name) {",
+      ['  if (name === null) return "Hello, stranger!";', '  if (name === "") return "Hello, stranger!";', '  if (name !== "") return "Hello, stranger!";'],
+      ['  return "Hello, " + name + "!";', '  return "Hello, name!";'],
+      "}",
+    ],
+    cases: [[["Ana"], "Hello, Ana!"], [[""], "Hello, stranger!"], [["Kai"], "Hello, Kai!"], [["Mere"], "Hello, Mere!"], [[""], "Hello, stranger!"], [["Sam"], "Hello, Sam!"]],
+    lesson: ["Users send the unexpected",
+      "The code guarded against a missing name (null), but visitors sent an empty one (\"\"). Real users send inputs you never imagined. Always ask: what is the emptiest, weirdest thing someone could send?"],
+  },
+  {
+    title: "Weather Station",
+    story: "Winter arrived. The station now claims the warmest temperature today was 0°.",
+    spec: "Return the highest temperature in the list.",
+    call: "highest", ms: 2300,
+    lines: [
+      "function highest(temps) {",
+      ["  let best = 0;", "  let best = temps[0];", "  let best = 100;"],
+      "  for (const t of temps) {",
+      ["    if (t > best) best = t;", "    if (t < best) best = t;"],
+      "  }",
+      "  return best;",
+      "}",
+    ],
+    cases: [[[[3, 9, 4]], 9], [[[-5, -2, -8]], -2], [[[-1]], -1], [[[12, 30, 25]], 30], [[[-10, -3]], -3], [[[7, 7, 2]], 7]],
+    lesson: ["Hidden assumptions break",
+      "Starting at 0 quietly assumed temperatures are never below zero. That held all summer, then winter came. Start from real data (the first reading), not a guess."],
+  },
+  {
+    title: "City Accounts",
+    story: "Final shift. The password checker has more than one problem. Careful: a fix can break something else.",
+    spec: "A password is strong if it has at least 8 characters and contains at least one digit.",
+    call: "isStrong", ms: 2200,
+    lines: [
+      "function isStrong(pw) {",
+      ["  if (pw.length <= 8) return false;", "  if (pw.length < 8) return false;", "  if (pw.length > 8) return false;"],
+      "  let hasDigit = false;",
+      "  for (const ch of pw) {",
+      ['    if (ch >= "0" || ch <= "9") hasDigit = true;', '    if (ch >= "0" && ch <= "9") hasDigit = true;'],
+      "  }",
+      ["  return hasDigit;", "  return true;", "  return !hasDigit;"],
+      "}",
+    ],
+    cases: [[["sunshine"], false], [["abcdefg1"], true], [["short1"], false], [["longpassword9"], true], [["password"], false], [["12345678"], true]],
+    lesson: ["A fix isn't done until everything works",
+      "This service had two bugs, and changing one line can reveal or cause another. That is why engineers re-run every test after every change. You just did the same by watching every kind of request pass."],
+  },
+];
+
+const $ = (id) => document.getElementById(id);
+let lvl, choice, trust, verified, deck, timer, paused, open = -1;
+
+function source(level, picks) {
+  return level.lines.map((l, i) => (Array.isArray(l) ? l[picks[i]] : l)).join("\n");
+}
+function run(level, picks, args) {
+  try { return new Function("return " + source(level, picks))()(...args); }
+  catch { return "💥 crash"; }
+}
+const show = (v) => JSON.stringify(v);
+
+function start(n) {
+  lvl = n; paused = false; trust = 100; verified = new Set(); deck = []; open = -1;
+  choice = LEVELS[n].lines.map(() => 0);
+  $("title").textContent = `Shift ${n + 1}/${LEVELS.length} · ${LEVELS[n].title}`;
+  $("spec").textContent = LEVELS[n].spec;
+  $("log").replaceChildren();
+  drawCode(); drawMeters();
+  overlay(`<h3>${LEVELS[n].title}</h3><p>${LEVELS[n].story}</p>` +
+    (n === 0 ? "<p>Read what the service must do and its code. When you go live, requests start arriving. Failed requests cost the city's trust. Fix the code so every kind of request passes.</p>" : "") +
+    `<p><button class="primary" id="go">Go live</button></p>`);
+  $("go").onclick = resume; $("go").focus();
+}
+
+function drawCode() {
+  const L = LEVELS[lvl], box = $("code");
+  box.replaceChildren();
+  L.lines.forEach((line, i) => {
+    if (!Array.isArray(line)) {
+      const s = document.createElement("span"); s.className = "ln"; s.textContent = line; box.append(s); return;
+    }
+    const b = document.createElement("button");
+    b.className = "ln"; b.dataset.i = i; b.textContent = line[choice[i]];
+    b.setAttribute("aria-expanded", open === i);
+    b.onclick = () => { open = open === i ? -1 : i; drawCode(); };
+    box.append(b);
+    if (open !== i) return;
+    const opts = document.createElement("div"); opts.className = "opts";
+    line.forEach((text, j) => {
+      const o = document.createElement("button");
+      o.textContent = text.trim();
+      o.setAttribute("aria-current", j === choice[i]);
+      o.onclick = () => deploy(i, j);
+      opts.append(o);
+    });
+    box.append(opts);
+    opts.firstChild.focus();
+  });
+}
+
+function deploy(i, j) {
+  open = -1;
+  if (choice[i] !== j) { choice[i] = j; verified.clear(); drawMeters(); }
+  drawCode();
+  const b = $("code").querySelector(`[data-i="${i}"]`);
+  b.classList.add("deployed"); b.focus();
+}
+
+function drawMeters() {
+  const n = LEVELS[lvl].cases.length;
+  $("trust").style.width = trust + "%";
+  $("trust").style.background = trust > 50 ? "var(--ok)" : "var(--bad)";
+  $("trustNum").textContent = trust;
+  $("ver").style.width = (100 * verified.size) / n + "%";
+  $("verNum").textContent = `${verified.size}/${n}`;
+}
+
+function tick() {
+  const L = LEVELS[lvl];
+  if (!deck.length) deck = L.cases.map((_, i) => i).sort(() => Math.random() - 0.5);
+  const k = deck.pop(), [args, want] = L.cases[k];
+  const got = run(L, choice, args), ok = show(got) === show(want);
+  const li = document.createElement("li");
+  li.className = ok ? "pass" : "fail";
+  li.textContent = `${L.call}(${args.map(show).join(", ")}) → ${show(got)}`;
+  const mark = document.createElement("b");
+  mark.textContent = ok ? " ✓" : ` ✗ expected ${show(want)}`;
+  li.append(mark);
+  $("log").prepend(li);
+  while ($("log").children.length > 9) $("log").lastChild.remove();
+  if (ok) verified.add(k);
+  else {
+    verified.clear(); trust = Math.max(0, trust - 15);
+    $("trafficPanel").classList.remove("shake"); void $("trafficPanel").offsetWidth; $("trafficPanel").classList.add("shake");
+  }
+  drawMeters();
+  if (verified.size === L.cases.length) win();
+  else if (trust === 0) lose();
+}
+
+function overlay(html) { $("overlay").innerHTML = html; $("overlay").hidden = !html; }
+function stop() { clearInterval(timer); timer = null; }
+function resume() { paused = false; overlay(""); timer = setInterval(tick, LEVELS[lvl].ms); $("pause").textContent = "Pause"; }
+function togglePause() {
+  if (paused) return resume();
+  if (!timer) return;
+  stop(); paused = true; overlay(`<h3>Paused</h3><p><button class="primary" id="resume">Resume</button></p>`); $("resume").onclick = resume; $("pause").textContent = "Resume";
+}
+
+function win() {
+  stop();
+  const [title, text] = LEVELS[lvl].lesson, last = lvl === LEVELS.length - 1;
+  const stars = "★".repeat(trust >= 80 ? 3 : trust >= 50 ? 2 : 1).padEnd(3, "☆");
+  overlay(`<div class="stars" aria-label="${stars.split("★").length - 1} of 3 stars">${stars}</div>
+    <h3>Fixed: ${title}</h3><p>${text}</p>` +
+    (last ? `<p><b>You've finished every shift.</b> Read the spec, watch what fails, change one thing, verify everything: that loop is the heart of software engineering.</p>
+      <p><button class="primary" id="next">Play again</button></p>`
+          : `<p><button class="primary" id="next">Next shift</button></p>`));
+  $("next").onclick = () => start(last ? 0 : lvl + 1); $("next").focus();
+}
+
+function lose() {
+  stop();
+  overlay(`<h3>Outage!</h3><p>Too many failed requests. The city lost trust in this service. Look at the ✗ requests: what did the code return, and what should it have returned?</p>
+    <p><button class="primary" id="retry">Try this shift again</button></p>`);
+  $("retry").onclick = () => start(lvl); $("retry").focus();
+}
+
+$("pause").onclick = togglePause;
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); togglePause(); }
+});
+start(0);
+</script>
+</body>
+</html>
