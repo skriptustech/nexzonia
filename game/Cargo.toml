@@ -1,0 +1,19 @@
+[package]
+name = "nex"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+nex-levels = { path = "../levels" }
+# Only what Nex uses: every feature here ships to every player's browser.
+bevy = { version = "0.20.1", default-features = false, features = [
+  "std", "async_executor", "bevy_asset", "bevy_log", "bevy_state", "reflect_auto_register",
+  "bevy_winit", "webgl2", "default_font", "mouse", "keyboard", "touch",
+  "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_light", "bevy_gltf", "png",
+  "bevy_camera", "bevy_color", "bevy_image", "bevy_mesh", "bevy_shader", "bevy_material", "bevy_window",
+  "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "bevy_input_focus", "bevy_picking", "ui_picking",
+  "bevy_scene", "bevy_world_serialization", "audio",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "Storage"] }

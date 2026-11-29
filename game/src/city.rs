@@ -1,0 +1,520 @@
+//! The city of Nex: an isometric diorama of Kenney tiles. Requests travel from Nex Square to the
+//! service on shift, and every fixed service builds new homes around it.
+
+use crate::{Arrived, Dispatch, Game, LogRow, Phase, panel::Fonts};
+use bevy::{
+    camera::ScalingMode, core_pipeline::tonemapping::Tonemapping, light::CascadeShadowConfigBuilder, prelude::*,
+    window::PrimaryWindow,
+};
+use nex_levels::LEVELS;
+use std::f32::consts::{FRAC_PI_2, PI};
+
+pub const PANEL_WIDTH: f32 = 460.0;
+pub const NARROW: f32 = 760.0;
+const HALF: i32 = 6;
+const HOMES_PER_FIX: usize = 7;
+/// Kenney's straight road runs along Z; this turns it to run along X.
+const ROAD_ALONG_X: f32 = FRAC_PI_2;
+
+const SERVICE_SCALE: f32 = 1.2;
+/// Each service's tile, the road tile in front of it, its model and the model's height, in LEVELS order.
+const SERVICES: [(IVec2, IVec2, &str, f32); 5] = [
+    (IVec2::new(-2, -1), IVec2::new(-2, 0), "building-small-c", 1.75),
+    (IVec2::new(3, 1), IVec2::new(3, 0), "building-garage", 0.55),
+    (IVec2::new(1, 3), IVec2::new(0, 3), "building-small-b", 1.63),
+    (IVec2::new(-1, -4), IVec2::new(0, -4), "building-small-a", 0.95),
+    (IVec2::new(-4, 1), IVec2::new(-4, 0), "building-small-d", 1.0),
+];
+
+/// The top of service `i`.
+fn top(i: usize) -> Vec3 {
+    tile(SERVICES[i].0) + Vec3::Y * SERVICES[i].3 * SERVICE_SCALE
+}
+const HOMES: [&str; 4] = ["building-small-a", "building-small-b", "building-small-d", "building-garage"];
+
+pub struct CityPlugin;
+
+impl Plugin for CityPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(ClearColor(Color::srgb(0.75, 0.89, 0.95)))
+            .insert_resource(GlobalAmbientLight { color: Color::srgb(1.0, 0.97, 0.92), brightness: 700.0, ..default() })
+            .init_resource::<Shake>()
+            .add_systems(Startup, setup)
+            .add_systems(Update, (frame_camera, dispatch, packets, fade, broken_service, grow, labels, population));
+    }
+}
+
+#[derive(Component)]
+struct Plot(usize);
+#[derive(Component)]
+struct Built;
+/// Scales a new home up from nothing; negative values wait first.
+#[derive(Component)]
+struct Grow(f32);
+#[derive(Component)]
+struct Packet {
+    path: [Vec3; 3],
+    d: f32,
+    row: Option<LogRow>,
+    case: usize,
+}
+/// Particles and rings that fade out.
+#[derive(Component)]
+struct Fade {
+    life: f32,
+    max: f32,
+    vel: Vec3,
+    ring: bool,
+}
+#[derive(Component)]
+struct Smoke(f32);
+#[derive(Component)]
+struct Marker;
+#[derive(Component)]
+struct Beacon(usize);
+/// A name floating over a place in the city; `Some` for services.
+#[derive(Component)]
+struct Tag(Vec3, Option<usize>);
+#[derive(Component)]
+struct PopulationText;
+#[derive(Resource, Default)]
+struct Shake(f32);
+#[derive(Resource)]
+struct Fx {
+    sphere: Handle<Mesh>,
+    bit: Handle<Mesh>,
+    ring: Handle<Mesh>,
+    packet: Handle<StandardMaterial>,
+    fail: Handle<AudioSource>,
+    build: Handle<AudioSource>,
+}
+
+fn tile(p: IVec2) -> Vec3 {
+    Vec3::new(p.x as f32, 0.0, p.y as f32)
+}
+
+fn model(assets: &AssetServer, name: &str) -> WorldAssetRoot {
+    WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb"))))
+}
+
+fn is_road(p: IVec2) -> bool {
+    p.x == 0 || p.y == 0
+}
+
+fn setup(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    fonts: Res<Fonts>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.spawn((
+        Camera3d::default(),
+        // ACES needs no lookup tables, which keeps them out of the download.
+        Tonemapping::AcesFitted,
+        Projection::from(OrthographicProjection {
+            scaling_mode: ScalingMode::FixedVertical { viewport_height: 12.0 },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_xyz(20.0, 18.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    commands.spawn((
+        DirectionalLight { illuminance: 9000.0, shadow_maps_enabled: true, ..default() },
+        Transform::from_xyz(-6.0, 14.0, 8.0).looking_at(Vec3::ZERO, Vec3::Y),
+        CascadeShadowConfigBuilder { num_cascades: 1, maximum_distance: 80.0, ..default() }.build(),
+    ));
+
+    // The island: earth, a sandy rim and the sea, under the tiles.
+    let mut slab = |size: Vec3, y: f32, color: Color| {
+        commands.spawn((
+            Mesh3d(meshes.add(Cuboid::from_size(size))),
+            MeshMaterial3d(materials.add(StandardMaterial { base_color: color, perceptual_roughness: 0.9, ..default() })),
+            Transform::from_xyz(-0.0, y, 0.0),
+        ));
+    };
+    let side = (2 * HALF + 1) as f32;
+    slab(Vec3::new(side, 0.6, side), -0.3, Color::srgb(0.55, 0.4, 0.27));
+    slab(Vec3::new(side + 0.8, 0.3, side + 0.8), -0.45, Color::srgb(0.92, 0.85, 0.64));
+    slab(Vec3::new(300.0, 0.1, 300.0), -0.62, Color::srgb(0.29, 0.62, 0.78));
+
+    // Plots for homes: tiles beside a road. Each fix builds the plots nearest its service.
+    let services: Vec<IVec2> = SERVICES.iter().map(|s| s.0).collect();
+    let mut plots: Vec<IVec2> = vec![];
+    for x in -HALF..=HALF {
+        for z in -HALF..=HALF {
+            let p = IVec2::new(x, z);
+            let beside_road = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y].iter().any(|d| is_road(p + *d));
+            if !is_road(p) && beside_road && !services.contains(&p) {
+                plots.push(p);
+            }
+        }
+    }
+    let mut groups: Vec<(IVec2, usize)> = vec![];
+    for (lvl, s) in services.iter().enumerate() {
+        plots.sort_by_key(|p| std::cmp::Reverse((*p - *s).length_squared()));
+        for _ in 0..HOMES_PER_FIX.min(plots.len()) {
+            groups.push((plots.pop().unwrap(), lvl));
+        }
+    }
+
+    let mut seed = 7u32;
+    let mut rand = move || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1 << 24) as f32
+    };
+    for x in -HALF..=HALF {
+        for z in -HALF..=HALF {
+            let p = IVec2::new(x, z);
+            let at = Transform::from_translation(tile(p));
+            if p == IVec2::ZERO {
+                commands.spawn((model(&assets, "pavement-fountain"), at));
+            } else if is_road(p) {
+                let name = if (p.x + p.y).abs() % 3 == 0 { "road-straight-lightposts" } else { "road-straight" };
+                let turn = if p.y == 0 { ROAD_ALONG_X } else { 0.0 };
+                commands.spawn((model(&assets, name), at.with_rotation(Quat::from_rotation_y(turn))));
+            } else if let Some((_, lvl)) = groups.iter().find(|g| g.0 == p) {
+                commands.spawn((model(&assets, "grass"), at, Plot(*lvl)));
+            } else if services.contains(&p) || plots.contains(&p) {
+                commands.spawn((model(&assets, "grass"), at));
+            } else {
+                let roll = rand();
+                let name = if roll < 0.12 { "grass-trees-tall" } else if roll < 0.32 { "grass-trees" } else { "grass" };
+                let turn = Quat::from_rotation_y((rand() * 4.0).floor() * FRAC_PI_2);
+                commands.spawn((model(&assets, name), at.with_rotation(turn)));
+            }
+        }
+    }
+
+    let sphere = meshes.add(Sphere::new(1.0).mesh().ico(2).unwrap());
+    for (i, (p, road, name, _)) in SERVICES.iter().enumerate() {
+        let facing = (*road - *p).as_vec2();
+        let turn = Quat::from_rotation_y(facing.x.atan2(facing.y));
+        commands.spawn((model(&assets, name), Transform::from_translation(tile(*p)).with_rotation(turn).with_scale(Vec3::splat(SERVICE_SCALE))));
+        commands.spawn((
+            Mesh3d(sphere.clone()),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgb(0.24, 0.86, 0.52),
+                emissive: LinearRgba::rgb(0.5, 3.0, 1.2),
+                ..default()
+            })),
+            Transform::from_translation(top(i) + Vec3::Y * 0.25).with_scale(Vec3::splat(0.14)),
+            Beacon(i),
+        ));
+        tag(&mut commands, &fonts, LEVELS[i].title, top(i) + Vec3::Y * 0.5, Some(i));
+    }
+    tag(&mut commands, &fonts, "Nex Square", Vec3::Y * 0.8, None);
+
+    commands.spawn((
+        Mesh3d(meshes.add(Cone { radius: 0.22, height: 0.45 })),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.55, 0.1),
+            emissive: LinearRgba::rgb(1.5, 0.6, 0.0),
+            ..default()
+        })),
+        Transform::default(),
+        Marker,
+    ));
+    for i in 0..9 {
+        commands.spawn((
+            Mesh3d(sphere.clone()),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgba(0.25, 0.26, 0.28, 0.6),
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            })),
+            Transform::default(),
+            Smoke(i as f32 / 9.0),
+        ));
+    }
+
+    commands.spawn((
+        Node { position_type: PositionType::Absolute, left: px(16), top: px(10), flex_direction: FlexDirection::Column, ..default() },
+        children![
+            (Text::new("NEX"), fonts.title(34.0), TextColor(Color::srgb(0.12, 0.16, 0.24))),
+            (Text::new(""), fonts.body(14.0), TextColor(Color::srgb(0.2, 0.24, 0.32)), Node::default(), PopulationText),
+        ],
+    ));
+
+    commands.insert_resource(Fx {
+        sphere: sphere.clone(),
+        bit: meshes.add(Cuboid::from_length(0.08)),
+        ring: meshes.add(Annulus::new(0.55, 0.7)),
+        packet: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.85, 0.97, 1.0),
+            emissive: LinearRgba::rgb(0.8, 3.5, 4.5),
+            ..default()
+        }),
+        fail: assets.load("sounds/removal-a.ogg"),
+        build: assets.load("sounds/placement-a.ogg"),
+    });
+}
+
+fn tag(commands: &mut Commands, fonts: &Fonts, text: &str, at: Vec3, service: Option<usize>) {
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            padding: UiRect::axes(px(8), px(4)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.08, 0.1, 0.14, 0.75)),
+        Tag(at, service),
+        children![(Text::new(text), fonts.bold(12.0), TextColor(Color::WHITE))],
+    ));
+}
+
+/// Keeps the city framed beside (wide) or above (narrow) the panel, focused on the shift.
+fn frame_camera(
+    time: Res<Time>,
+    game: Res<Game>,
+    mut shake: ResMut<Shake>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    mut camera: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
+    mut focus: Local<Vec3>,
+) {
+    let (Ok(window), Ok((mut transform, mut projection))) = (window.single(), camera.single_mut()) else { return };
+    let (w, h) = (window.width().max(1.0), window.height().max(1.0));
+    let (area, center) = if w >= NARROW {
+        (Vec2::new(w - PANEL_WIDTH, h), Vec2::new((w - PANEL_WIDTH) / 2.0 / w, 0.5))
+    } else {
+        (Vec2::new(w, h * 0.42), Vec2::new(0.5, 0.79))
+    };
+    if let Projection::Orthographic(ortho) = &mut *projection {
+        let (span_w, span_h) = if w >= NARROW { (15.0, 10.0) } else { (12.0, 8.0) };
+        let units_per_px = (span_w / area.x).max(span_h / area.y);
+        ortho.scaling_mode = ScalingMode::FixedVertical { viewport_height: h * units_per_px };
+        ortho.viewport_origin = center;
+    }
+    let dt = time.delta_secs();
+    *focus = focus.lerp(tile(SERVICES[game.lvl].0) * 0.35, 1.0 - (-dt * 3.0).exp());
+    let t = time.elapsed_secs();
+    let jolt = Vec3::new((t * 91.0).sin(), (t * 77.0).sin(), (t * 83.0).cos()) * shake.0 * 0.25;
+    shake.0 = (shake.0 - dt * 1.5).max(0.0);
+    *transform = Transform::from_translation(*focus + jolt + Vec3::new(20.0, 18.0, 20.0)).looking_at(*focus + jolt, Vec3::Y);
+}
+
+fn dispatch(mut commands: Commands, mut sent: MessageReader<Dispatch>, game: Res<Game>, fx: Res<Fx>) {
+    for Dispatch(row, case) in sent.read() {
+        let (service, road, _, _) = SERVICES[game.lvl];
+        let (s, r) = (tile(service), tile(road));
+        let lift = Vec3::Y * 0.25;
+        commands.spawn((
+            Mesh3d(fx.sphere.clone()),
+            MeshMaterial3d(fx.packet.clone()),
+            Transform::from_translation(lift).with_scale(Vec3::splat(0.12)),
+            Packet { path: [lift, r + lift, r.lerp(s, 0.5) + lift], d: 0.0, row: Some(row.clone()), case: *case },
+        ));
+    }
+}
+
+/// Moves requests along the road; on arrival they are scored, with a ring, sparks and a jolt on failure.
+fn packets(
+    mut commands: Commands,
+    time: Res<Time>,
+    fx: Res<Fx>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut shake: ResMut<Shake>,
+    mut out: MessageWriter<Arrived>,
+    mut q: Query<(Entity, &mut Packet, &mut Transform)>,
+) {
+    for (e, mut p, mut t) in &mut q {
+        p.d += time.delta_secs() * 6.0;
+        let (a, b) = (p.path[0].distance(p.path[1]), p.path[1].distance(p.path[2]));
+        let at = if p.d < a {
+            p.path[0].lerp(p.path[1], p.d / a)
+        } else if p.d < a + b {
+            p.path[1].lerp(p.path[2], (p.d - a) / b)
+        } else {
+            commands.entity(e).despawn();
+            let row = p.row.take().unwrap();
+            let ok = row.outcome.ok;
+            let end = p.path[2].with_y(0.08);
+            let color = if ok { Color::srgb(0.24, 0.86, 0.52) } else { Color::srgb(1.0, 0.3, 0.24) };
+            commands.spawn((
+                Mesh3d(fx.ring.clone()),
+                MeshMaterial3d(materials.add(StandardMaterial { base_color: color, unlit: true, alpha_mode: AlphaMode::Blend, ..default() })),
+                Transform::from_translation(end).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
+                Fade { life: 0.7, max: 0.7, vel: Vec3::ZERO, ring: true },
+            ));
+            if !ok {
+                shake.0 = 0.6;
+                commands.spawn((AudioPlayer::new(fx.fail.clone()), PlaybackSettings::DESPAWN));
+                for i in 0..16 {
+                    let a = i as f32 * 2.4;
+                    let color = [Color::srgb(1.0, 0.3, 0.24), Color::srgb(1.0, 0.62, 0.1), Color::srgb(1.0, 0.82, 0.25)][i % 3];
+                    commands.spawn((
+                        Mesh3d(fx.bit.clone()),
+                        MeshMaterial3d(materials.add(StandardMaterial { base_color: color, unlit: true, alpha_mode: AlphaMode::Blend, ..default() })),
+                        Transform::from_translation(end + Vec3::Y * 0.3),
+                        Fade { life: 1.0, max: 1.0, vel: Vec3::new(a.cos() * 1.2, 2.5 + (i % 4) as f32 * 0.4, a.sin() * 1.2), ring: false },
+                    ));
+                }
+            }
+            out.write(Arrived(row, p.case));
+            continue;
+        };
+        t.translation = at + Vec3::Y * (p.d * 2.0).sin().abs() * 0.15;
+    }
+}
+
+fn fade(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut q: Query<(Entity, &mut Fade, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut f, mut t, mat) in &mut q {
+        f.life -= dt;
+        if f.life <= 0.0 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let k = f.life / f.max;
+        if let Some(mut m) = materials.get_mut(&mat.0) {
+            m.base_color.set_alpha(k);
+        }
+        if f.ring {
+            t.scale = Vec3::splat(1.0 + (1.0 - k) * 0.8);
+        } else {
+            f.vel.y -= 9.0 * dt;
+            t.translation += f.vel * dt;
+            t.rotate_y(dt * 6.0);
+        }
+    }
+}
+
+/// Smoke and a bobbing marker over the service on shift until it is fixed; beacons on fixed ones.
+fn broken_service(
+    time: Res<Time>,
+    game: Res<Game>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut marker: Query<(&mut Transform, &mut Visibility), (With<Marker>, Without<Smoke>)>,
+    mut smoke: Query<(&mut Smoke, &mut Transform, &mut Visibility, &MeshMaterial3d<StandardMaterial>), Without<Marker>>,
+    mut beacons: Query<(&Beacon, &mut Visibility), (Without<Marker>, Without<Smoke>)>,
+) {
+    let (t, dt) = (time.elapsed_secs(), time.delta_secs());
+    let broken = game.phase != Phase::Won;
+    let base = top(game.lvl);
+    let shown = if broken { Visibility::Inherited } else { Visibility::Hidden };
+    if let Ok((mut m, mut vis)) = marker.single_mut() {
+        *vis = shown;
+        m.translation = base + Vec3::Y * (0.75 + (t * 3.0).sin() * 0.12);
+        m.rotation = Quat::from_rotation_y(t * 1.5) * Quat::from_rotation_x(PI);
+    }
+    for (mut s, mut tr, mut vis, mat) in &mut smoke {
+        s.0 = (s.0 + dt * 0.35) % 1.0;
+        *vis = shown;
+        let p = s.0;
+        tr.translation = base + Vec3::new(0.15 + p * 0.5 + (p * 9.0).sin() * 0.1, p * 1.6, (p * 7.0).cos() * 0.1);
+        tr.scale = Vec3::splat(0.12 + p * 0.3);
+        if let Some(mut m) = materials.get_mut(&mat.0) {
+            m.base_color.set_alpha(0.65 * (1.0 - p));
+        }
+    }
+    for (b, mut vis) in &mut beacons {
+        *vis = if game.stars[b.0] > 0 { Visibility::Inherited } else { Visibility::Hidden };
+    }
+}
+
+/// Builds homes on the plots of every fixed service; new ones pop up one after another.
+fn grow(
+    mut commands: Commands,
+    time: Res<Time>,
+    game: Res<Game>,
+    assets: Res<AssetServer>,
+    fx: Res<Fx>,
+    plots: Query<(Entity, &Plot, &Transform), Without<Built>>,
+    mut growing: Query<(Entity, &mut Grow, &mut Transform), Without<Plot>>,
+    mut loaded: Local<bool>,
+) {
+    if game.is_changed() {
+        let mut n = 0;
+        for (e, plot, at) in &plots {
+            if game.stars[plot.0] == 0 {
+                continue;
+            }
+            let pick = (at.translation.x * 7.0 + at.translation.z * 13.0).abs() as usize;
+            let start = if *loaded { -0.25 * n as f32 - 0.6 } else { 1.0 };
+            commands.entity(e).insert(Built);
+            commands.spawn((
+                model(&assets, HOMES[pick % HOMES.len()]),
+                Transform::from_translation(at.translation)
+                    .with_rotation(Quat::from_rotation_y((pick % 4) as f32 * FRAC_PI_2))
+                    .with_scale(Vec3::splat(start.clamp(0.0, 1.0).max(0.001))),
+                Grow(start),
+            ));
+            n += 1;
+        }
+        if n > 0 && *loaded {
+            commands.spawn((AudioPlayer::new(fx.build.clone()), PlaybackSettings::DESPAWN));
+        }
+        *loaded = true;
+    }
+    for (e, mut g, mut t) in &mut growing {
+        g.0 += time.delta_secs() * 2.5;
+        let k = g.0.clamp(0.0, 1.0);
+        // Overshoot a little, then settle.
+        t.scale = Vec3::splat((k * (1.0 + 0.3 * (k * PI).sin())).max(0.001));
+        if g.0 >= 1.0 {
+            t.scale = Vec3::ONE;
+            commands.entity(e).remove::<Grow>();
+        }
+    }
+}
+
+fn labels(
+    game: Res<Game>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    camera: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut tags: Query<(&Tag, &mut Node, &ComputedNode, &mut BackgroundColor, &Children)>,
+    mut texts: Query<&mut Text>,
+) {
+    let (Ok((camera, at)), Ok(window)) = (camera.single(), window.single()) else { return };
+    // Small screens show only the service on shift.
+    let narrow = window.width() < NARROW;
+    for (tag, mut node, computed, mut bg, children) in &mut tags {
+        let display = if narrow && tag.1 != Some(game.lvl) { Display::None } else { Display::Flex };
+        if node.display != display {
+            node.display = display;
+        }
+        let lift = if tag.1 == Some(game.lvl) && game.phase != Phase::Won { 1.0 } else { 0.0 };
+        if let Ok(p) = camera.world_to_viewport(at, tag.0 + Vec3::Y * lift) {
+            let size = computed.size() * computed.inverse_scale_factor();
+            node.left = px(p.x - size.x / 2.0);
+            node.top = px(p.y - size.y);
+        }
+        let Some(i) = tag.1 else { continue };
+        let (prefix, color) = if i == game.lvl && game.phase != Phase::Won {
+            ("⚠ ", Color::srgb(0.88, 0.34, 0.12))
+        } else if game.stars[i] > 0 {
+            ("✓ ", Color::srgb(0.12, 0.54, 0.3))
+        } else {
+            ("", Color::srgba(0.08, 0.1, 0.14, 0.75))
+        };
+        bg.0 = color;
+        if let Ok(mut text) = texts.get_mut(children[0]) {
+            let want = format!("{prefix}{}", LEVELS[i].title);
+            if text.0 != want {
+                text.0 = want;
+            }
+        }
+    }
+}
+
+fn population(
+    built: Query<(), With<Built>>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    mut text: Query<(&mut Text, &mut Node), With<PopulationText>>,
+) {
+    if let (Ok((mut t, mut node)), Ok(window)) = (text.single_mut(), window.single()) {
+        let display = if window.width() < NARROW { Display::None } else { Display::Flex };
+        if node.display != display {
+            node.display = display;
+        }
+        let want = format!("City of Nex · Old Town · population {}", 120 + built.iter().count() * 40);
+        if t.0 != want {
+            t.0 = want;
+        }
+    }
+}

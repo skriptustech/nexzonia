@@ -1,0 +1,138 @@
+# Old Town: the first, free district of Nex.
+#
+# Each level is a city service with a real-world bug. `lines` is real Rust: a string is a fixed
+# line, an array is a line the player can change (the first option is live at the start).
+# `cases` are requests: [arguments as Rust, expected result as Rust]. build.rs compiles every
+# combination of options, and the tests check that the start is broken and exactly one
+# combination serves every request.
+
+[[level]]
+title = "Nex Bank"
+story = "Customers' receipts show totals like $0.30000000000000004. The phones won't stop ringing."
+spec = "Add up the prices in a basket and return the total in dollars and cents."
+call = "total"
+interval = 2.6
+lines = [
+  "fn total(prices: &[f64]) -> f64 {",
+  "    let mut sum = 0.0;",
+  "    for p in prices { sum += p; }",
+  ["    sum", "    sum.round()", "    (sum * 100.0).floor() / 100.0", "    (sum * 100.0).round() / 100.0"],
+  "}",
+]
+cases = [
+  ["&[0.1, 0.2]", "0.3"],
+  ["&[19.99, 5.01]", "25.0"],
+  ["&[1.1, 2.2]", "3.3"],
+  ["&[0.6, 0.3]", "0.9"],
+  ["&[4.5, 0.5]", "5.0"],
+  ["&[2.75, 1.15]", "3.9"],
+]
+lesson_title = "Computers round decimals"
+lesson = "Computers store most decimals as tiny binary fractions, so 0.1 + 0.2 comes out as 0.30000000000000004. Code that handles money rounds to whole cents, or counts in whole cents from the start. Watch out: rounding down looks right too, until 0.6 + 0.3 arrives."
+real = "In 1982 the Vancouver Stock Exchange started a new index at 1,000 and chopped off extra decimal places instead of rounding, thousands of times a day. Less than two years later it read about 520 when it should have been about 1,100."
+
+[[level]]
+title = "Spaceport"
+story = "A new engine supplier just plugged into the rocket's navigation. The burn numbers look... small."
+spec = "The engines report thrust in pound-force seconds. Navigation needs newton-seconds. One pound-force second is 4.45 newton-seconds."
+call = "to_newton_seconds"
+interval = 2.5
+lines = [
+  "fn to_newton_seconds(pound_seconds: f64) -> f64 {",
+  "    const NEWTONS_PER_POUND: f64 = 4.45;",
+  ["    pound_seconds", "    pound_seconds / NEWTONS_PER_POUND", "    pound_seconds * NEWTONS_PER_POUND"],
+  "}",
+]
+cases = [
+  ["100.0", "445.0"],
+  ["0.0", "0.0"],
+  ["10.0", "44.5"],
+  ["2.0", "8.9"],
+  ["20.0", "89.0"],
+  ["1.0", "4.45"],
+]
+lesson_title = "A number needs its unit"
+lesson = "\"100\" means nothing until you know: 100 what? The code passed pound-force seconds straight through as newton-seconds, and the 0.0 request passing hid the problem. Engineers put units in names and convert at the border between two systems."
+real = "In 1999 NASA lost the $125 million Mars Climate Orbiter. Software from one team reported thrust in pound-force seconds; the navigation software expected newton-seconds. The spacecraft came in far too low at Mars and was lost."
+
+[[level]]
+title = "Passport Office"
+story = "Travelers are greeted by name. One family keeps getting treated like strangers, and they're furious."
+spec = "Greet each traveler by surname, like \"Hi, Tanaka!\". Only a blank surname gets \"Hi, traveler!\"."
+call = "greet"
+interval = 2.4
+lines = [
+  "fn greet(name: &str) -> String {",
+  [
+    "    if name.is_empty() || name == \"Null\" { return \"Hi, traveler!\".into(); }",
+    "    if name.is_empty() { return \"Hi, traveler!\".into(); }",
+    "    if name == \"Null\" { return \"Hi, traveler!\".into(); }",
+  ],
+  "    format!(\"Hi, {name}!\")",
+  "}",
+]
+cases = [
+  ["\"Tanaka\"", "\"Hi, Tanaka!\""],
+  ["\"Null\"", "\"Hi, Null!\""],
+  ["\"\"", "\"Hi, traveler!\""],
+  ["\"Okafor\"", "\"Hi, Okafor!\""],
+  ["\"Nullman\"", "\"Hi, Nullman!\""],
+  ["\"Null\"", "\"Hi, Null!\""],
+]
+lesson_title = "Real data is never a secret signal"
+lesson = "Someone decided the word \"Null\" must mean \"no name\". But Null is a real surname. When code treats ordinary-looking data as a special signal, real people pay for it. Rust gives \"missing\" its own type, Option, so you never need a magic word."
+real = "People with the surname Null have reported years of websites rejecting their name and systems treating them as blank, because some software confuses the word with \"no value\"."
+
+[[level]]
+title = "City Records"
+story = "It's New Year's Eve, 1999. The records system was written decades ago, when memory was expensive, so it stores years as two digits."
+spec = "Turn a two-digit year into a full year. 30 to 99 mean 1930 to 1999. 00 to 29 mean 2000 to 2029."
+call = "full_year"
+interval = 2.3
+lines = [
+  "fn full_year(yy: u32) -> u32 {",
+  [
+    "    // TODO: what happens after 1999?",
+    "    if yy <= 30 { return 2000 + yy; }",
+    "    if yy < 30 { return 2000 + yy; }",
+    "    if yy > 30 { return 2000 + yy; }",
+  ],
+  "    1900 + yy",
+  "}",
+]
+cases = [
+  ["85", "1985"],
+  ["7", "2007"],
+  ["30", "1930"],
+  ["0", "2000"],
+  ["99", "1999"],
+  ["29", "2029"],
+]
+lesson_title = "Shortcuts have expiry dates"
+lesson = "Storing 85 instead of 1985 saved memory for decades, until 00 meant 1900. You just applied \"windowing\": pick a cutoff and read small numbers as the 2000s. It's a real fix, but it only moves the problem. In 2030 this code breaks again."
+real = "The Year 2000 problem. Programs everywhere stored years as two digits. Governments and companies spent hundreds of billions of dollars checking and fixing code before 1 January 2000, which is why so little broke."
+
+[[level]]
+title = "Clock Tower"
+story = "The city calendar runs everything from payroll to parking. It thinks 1900 had a February 29th."
+spec = "A year is a leap year if it divides by 4. Except years that divide by 100 are not. Except years that divide by 400 are."
+call = "is_leap_year"
+interval = 2.2
+lines = [
+  "fn is_leap_year(year: u32) -> bool {",
+  ["    // (no 400-year rule)", "    if year % 400 == 0 { return true; }", "    if year % 400 == 0 { return false; }"],
+  ["    // (no 100-year rule)", "    if year % 100 == 0 { return false; }", "    if year % 100 == 0 { return true; }"],
+  "    year % 4 == 0",
+  "}",
+]
+cases = [
+  ["2024", "true"],
+  ["2023", "false"],
+  ["1900", "false"],
+  ["2000", "true"],
+  ["2100", "false"],
+  ["1996", "true"],
+]
+lesson_title = "Exceptions have exceptions"
+lesson = "The 100-year rule alone fixes 1900 but breaks 2000. A fix that breaks something that used to work is a regression. It's why engineers re-run every test after every change, and why the order of rules matters."
+real = "Lotus 1-2-3 treated 1900 as a leap year, and Microsoft Excel still copies that mistake on purpose so old spreadsheets keep working. On 29 February 2012, a leap-day bug took down parts of Microsoft Azure."

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexzonia</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #bfe3f2; overflow: hidden; font: 16px system-ui, sans-serif; }
+  #nex { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #1f2a3a; pointer-events: none; }
+</style>
+</head>
+<body>
+<p id="loading">Building the city of Nex…</p>
+<canvas id="nex"></canvas>
+<script type="module">
+  import init from "./nex.js";
+  // Bevy hands control to the browser by throwing; anything else is a real failure.
+  const ready = () => setTimeout(() => document.getElementById("loading")?.remove(), 1500);
+  init().then(ready, (e) => { ready(); if (!String(e).includes("Using exceptions for control flow")) throw e; });
+</script>
+</body>
+</html>

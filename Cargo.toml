@@ -1,0 +1,22 @@
+[workspace]
+members = ["levels", "game"]
+resolver = "3"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+panic = "abort"
+codegen-units = 1
+
+# Local web testing: same code as release, built in about a minute instead of eight.
+[profile.web-dev]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
