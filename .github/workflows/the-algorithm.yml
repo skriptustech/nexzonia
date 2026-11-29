@@ -1,0 +1,25 @@
+name: the-algorithm
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PR description ends with the ledger
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n' "$BODY" | .agents/skills/the-algorithm/check-ledger.sh
+
+  skills-in-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: .claude/skills is an exact copy of .agents/skills
+        run: diff -r .agents/skills .claude/skills

@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Software changes in this repo follow the-algorithm skill and end with its ledger.'"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -78,5 +78,7 @@ The algorithm
 3. Simplified: <what was built, and what got simpler>
 4. Accelerated: <loop, before → after> | n/a: <why>
 5. Automated: <what> | n/a: <why>
-Proposed: <deletions or requirement changes awaiting their owner>
+Proposed: <deletions or requirement changes awaiting their owner>  (omit when none)
 ```
+
+CI fails any PR whose description lacks a filled-in ledger. Check yours before opening the PR: `.agents/skills/the-algorithm/check-ledger.sh < description.md`.
