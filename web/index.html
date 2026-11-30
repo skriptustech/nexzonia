@@ -26,8 +26,11 @@
     localStorage.setItem("nex.pro", me.pro ? "1" : "0");
     if (me.signedIn) {
       const stars = localStorage.getItem("nex.old-town.stars") ?? "";
-      const synced = await fetch("/api/progress", { method: "PUT", body: JSON.stringify({ stars }) }).then((r) => r.json());
+      // A city built on this device is sent; otherwise the account's city comes down.
+      const city = localStorage.getItem("nex.city") || undefined;
+      const synced = await fetch("/api/progress", { method: "PUT", body: JSON.stringify({ stars, city }) }).then((r) => r.json());
       localStorage.setItem("nex.old-town.stars", synced.stars);
+      localStorage.setItem("nex.city", synced.city ?? "");
     }
   } catch {}
   // Bevy hands control to the browser by throwing; anything else is a real failure.

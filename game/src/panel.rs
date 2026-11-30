@@ -2,7 +2,7 @@
 //! It is rebuilt whenever the game changes, which is a few times a second at most.
 
 use crate::{
-    Act, Game, Phase,
+    Act, Game, Phase, Tool,
     city::{NARROW, PANEL_WIDTH},
 };
 use bevy::{
@@ -12,7 +12,7 @@ use bevy::{
     ui_widgets::Button,
     window::PrimaryWindow,
 };
-use nex_levels::{DISTRICTS, LEVELS, Line};
+use nex_levels::{DISTRICTS, LEVELS, Line, city::BUILDINGS};
 
 const INK: Color = Color::srgb(0.11, 0.106, 0.098);
 const MUTED: Color = Color::srgb(0.42, 0.4, 0.38);
@@ -154,6 +154,9 @@ fn meter(p: &mut ChildSpawnerCommands, fonts: &Fonts, label: &str, value: String
 }
 
 fn build(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
+    if game.building {
+        return build_mode(p, game, fonts);
+    }
     let level = game.level();
     let n = level.cases.len();
     let verified = game.verified.iter().filter(|&&v| v).count();
@@ -167,7 +170,12 @@ fn build(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
             let kind = if district.pro { "Pro district" } else { "free district" };
             h.spawn((Text::new(format!("{} · {kind}", district.name)), fonts.body(13.0), TextColor(MUTED)));
         });
-        button(row, fonts, Act::Account, if game.signed_in { "Account" } else { "Sign in" }, false);
+        row.spawn(Node { column_gap: px(8), ..default() }).with_children(|b| {
+            if !matches!(game.phase, Phase::Live | Phase::Paused) {
+                button(b, fonts, Act::Build, &format!("Build · ★{}", game.stars_left()), false);
+            }
+            button(b, fonts, Act::Account, if game.signed_in { "Account" } else { "Sign in" }, false);
+        });
     });
     p.spawn(Node { column_gap: px(14), align_items: AlignItems::Center, ..default() }).with_children(|r| {
         let trust = game.trust as f32 / 100.0;
@@ -353,6 +361,55 @@ fn build(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
             button(s, fonts, Act::Retry, "Try this shift again", true);
         }
     });
+}
+
+/// Spend stars on the city: pick a building (or Remove), then tap a green tile.
+fn build_mode(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
+    let left = game.stars_left();
+    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::FlexStart, ..default() }).with_children(|row| {
+        row.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(2), ..default() }).with_children(|h| {
+            h.spawn((Text::new("Build Nex"), fonts.title(26.0), TextColor(INK)));
+            h.spawn((Text::new(format!("★{left} to spend · earn more by fixing shifts")), fonts.body(14.0), TextColor(GOLD)));
+        });
+        button(row, fonts, Act::Build, "Back to the shift", true);
+    });
+    p.spawn((
+        Text::new("Pick a building, then tap a green tile in the city. You can build on free land in your districts. Removing a building gives its stars back."),
+        fonts.body(15.0),
+        TextColor(INK),
+    ));
+    p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(6), ..default() }).with_children(|list| {
+        let tools = BUILDINGS.iter().enumerate().map(|(i, b)| (Tool::Place(i), b.name.to_string(), format!("★{}", b.cost), b.cost <= left, b.people));
+        for (tool, name, cost, affordable, people) in tools.chain([(Tool::Remove, "Remove a building".to_string(), "refund".to_string(), true, 0)]) {
+            let chosen = game.tool == tool;
+            list.spawn((
+                Button,
+                Hovered::default(),
+                Act::Tool(tool),
+                Node {
+                    padding: UiRect::axes(px(12), px(9)),
+                    border: UiRect::all(px(if chosen { 2 } else { 1 })),
+                    border_radius: BorderRadius::all(px(8)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BorderColor::all(if chosen { ACCENT } else { LINE }),
+                BackgroundColor(if chosen { PICK } else { PAPER }),
+                Tint(if chosen { PICK } else { PAPER }),
+            ))
+            .with_children(|b| {
+                let ink = if affordable { INK } else { MUTED };
+                let detail = if people > 0 { format!("{name}  ·  +{people} people") } else { name };
+                b.spawn((Text::new(detail), fonts.bold(15.0), TextColor(ink)));
+                b.spawn((Text::new(cost), fonts.bold(15.0), TextColor(if affordable { GOLD } else { MUTED })));
+            });
+        }
+    });
+    let built = game.city.len();
+    if built > 0 {
+        p.spawn((Text::new(format!("You've built {built} so far.")), fonts.body(14.0), TextColor(MUTED)));
+    }
 }
 
 fn hover(mut buttons: Query<(&Hovered, &Tint, &mut BackgroundColor), Changed<Hovered>>) {

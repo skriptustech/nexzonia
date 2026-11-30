@@ -227,32 +227,44 @@ async fn logout(req: &Request, env: &Env) -> Result<Response> {
 
 async fn get_progress(req: &Request, env: &Env) -> Result<Response> {
     let Some(user) = current_user(req, env).await? else { return Response::error("Sign in first", 401) };
-    let stars: Option<String> = env
+    let saved: Option<Saved> = env
         .d1("DB")?
-        .prepare("SELECT stars FROM progress WHERE user_id = ?1")
+        .prepare("SELECT stars, city FROM progress WHERE user_id = ?1")
         .bind(&[(user.id as f64).into()])?
-        .first(Some("stars"))
+        .first(None)
         .await?;
-    Response::from_json(&json!({ "stars": stars.unwrap_or_default() }))
+    let saved = saved.unwrap_or_default();
+    Response::from_json(&json!({ "stars": saved.stars, "city": saved.city }))
 }
 
-/// Saves never lose stars: the server keeps the best of what it has and what it's sent.
+#[derive(Deserialize, Default)]
+struct Saved {
+    stars: String,
+    city: String,
+}
+
+/// Saves never lose stars: the server keeps the best of what it has and what it's sent. A sent
+/// city replaces the saved one only if those stars could have paid for it.
 async fn put_progress(req: &mut Request, env: &Env) -> Result<Response> {
     let Some(user) = current_user(req, env).await? else { return Response::error("Sign in first", 401) };
     let body: Value = req.json().await?;
     let Some(sent) = body["stars"].as_str().filter(|s| s.len() <= 512) else { return Response::error("Expected {\"stars\": \"3,2,0\"}", 400) };
     let db = env.d1("DB")?;
     let id: JsValue = (user.id as f64).into();
-    let saved: Option<String> = db.prepare("SELECT stars FROM progress WHERE user_id = ?1").bind(&[id.clone()])?.first(Some("stars")).await?;
-    let stars = merge_stars(&saved.unwrap_or_default(), sent);
+    let saved: Saved = db.prepare("SELECT stars, city FROM progress WHERE user_id = ?1").bind(&[id.clone()])?.first(None).await?.unwrap_or_default();
+    let stars = merge_stars(&saved.stars, sent);
+    let city = match body["city"].as_str() {
+        Some(city) if nex_levels::city::affordable(&stars, city) => city.to_string(),
+        _ => saved.city,
+    };
     db.prepare(
-        "INSERT INTO progress (user_id, stars, updated_at) VALUES (?1, ?2, ?3) \
-         ON CONFLICT (user_id) DO UPDATE SET stars = excluded.stars, updated_at = excluded.updated_at",
+        "INSERT INTO progress (user_id, stars, city, updated_at) VALUES (?1, ?2, ?3, ?4) \
+         ON CONFLICT (user_id) DO UPDATE SET stars = excluded.stars, city = excluded.city, updated_at = excluded.updated_at",
     )
-    .bind(&[id, stars.clone().into(), (now() as f64).into()])?
+    .bind(&[id, stars.clone().into(), city.clone().into(), (now() as f64).into()])?
     .run()
     .await?;
-    Response::from_json(&json!({ "stars": stars }))
+    Response::from_json(&json!({ "stars": stars, "city": city }))
 }
 
 /// The two Pro prices, read from Stripe so the page always shows what Checkout will charge.

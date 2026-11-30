@@ -1,4 +1,7 @@
-//! The puzzles of Nex. Pure Rust with no engine, so the game and (later) the server share it.
+//! The rules of Nex shared by the game and the server: the puzzles, and building with stars.
+//! Pure Rust with no engine.
+
+pub mod city;
 
 pub struct District {
     pub name: &'static str,
