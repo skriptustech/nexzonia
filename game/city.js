@@ -171,7 +171,8 @@ export async function createCity(container, { levels, districts, game, sound, on
   sun.shadow.bias = -0.0005;
   scene.add(sun, sun.target);
 
-  // The islands: earth and a sandy rim under each district's tiles, in one sea.
+  // The islands: earth and a sandy rim under each district's tiles, in one sea. The earth's top
+  // sits just below y = 0, where the road's asphalt lies, so the two never fight for the same pixels.
   const slab = (w, h, at, color) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
     mesh.position.copy(at);
@@ -180,7 +181,7 @@ export async function createCity(container, { levels, districts, game, sound, on
   };
   const side = 2 * HALF + 1;
   for (const c of SQUARES) {
-    slab(side, 0.6, new THREE.Vector3(c.x, -0.3, c.z), srgb(0.55, 0.4, 0.27));
+    slab(side, 0.6, new THREE.Vector3(c.x, -0.31, c.z), srgb(0.55, 0.4, 0.27));
     slab(side + 0.8, 0.3, new THREE.Vector3(c.x, -0.45, c.z), srgb(0.92, 0.85, 0.64));
   }
   slab(400, 0.1, new THREE.Vector3(0, -0.62, 0), srgb(0.29, 0.62, 0.78));
