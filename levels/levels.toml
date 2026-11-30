@@ -1,4 +1,4 @@
-# Old Town: the first, free district of Nex.
+# The districts of Nex, then their levels in play order. Pro districts need the Pro pass.
 #
 # Each level is a city service with a real-world bug. `lines` is real Rust: a string is a fixed
 # line, an array is a line the player can change (the first option is live at the start).
@@ -6,7 +6,16 @@
 # combination of options, and the tests check that the start is broken and exactly one
 # combination serves every request.
 
+[[district]]
+name = "Old Town"
+pro = false
+
+[[district]]
+name = "Harbor"
+pro = true
+
 [[level]]
+district = 0
 title = "Nex Bank"
 story = "Customers' receipts show totals like $0.30000000000000004. The phones won't stop ringing."
 spec = "Add up the prices in a basket and return the total in dollars and cents."
@@ -32,6 +41,7 @@ lesson = "Computers store most decimals as tiny binary fractions, so 0.1 + 0.2 c
 real = "In 1982 the Vancouver Stock Exchange started a new index at 1,000 and chopped off extra decimal places instead of rounding, thousands of times a day. Less than two years later it read about 520 when it should have been about 1,100."
 
 [[level]]
+district = 0
 title = "Spaceport"
 story = "A new engine supplier just plugged into the rocket's navigation. The burn numbers look... small."
 spec = "The engines report thrust in pound-force seconds. Navigation needs newton-seconds. One pound-force second is 4.45 newton-seconds."
@@ -56,6 +66,7 @@ lesson = "\"100\" means nothing until you know: 100 what? The code passed pound-
 real = "In 1999 NASA lost the $125 million Mars Climate Orbiter. Software from one team reported thrust in pound-force seconds; the navigation software expected newton-seconds. The spacecraft came in far too low at Mars and was lost."
 
 [[level]]
+district = 0
 title = "Passport Office"
 story = "Travelers are greeted by name. One family keeps getting treated like strangers, and they're furious."
 spec = "Greet each traveler by surname, like \"Hi, Tanaka!\". Only a blank surname gets \"Hi, traveler!\"."
@@ -84,6 +95,7 @@ lesson = "Someone decided the word \"Null\" must mean \"no name\". But Null is a
 real = "People with the surname Null have reported years of websites rejecting their name and systems treating them as blank, because some software confuses the word with \"no value\"."
 
 [[level]]
+district = 0
 title = "City Records"
 story = "It's New Year's Eve, 1999. The records system was written decades ago, when memory was expensive, so it stores years as two digits."
 spec = "Turn a two-digit year into a full year. 30 to 99 mean 1930 to 1999. 00 to 29 mean 2000 to 2029."
@@ -113,6 +125,7 @@ lesson = "Storing 85 instead of 1985 saved memory for decades, until 00 meant 19
 real = "The Year 2000 problem. Programs everywhere stored years as two digits. Governments and companies spent hundreds of billions of dollars checking and fixing code before 1 January 2000, which is why so little broke."
 
 [[level]]
+district = 0
 title = "Clock Tower"
 story = "The city calendar runs everything from payroll to parking. It thinks 1900 had a February 29th."
 spec = "A year is a leap year if it divides by 4. Except years that divide by 100 are not. Except years that divide by 400 are."
@@ -136,3 +149,138 @@ cases = [
 lesson_title = "Exceptions have exceptions"
 lesson = "The 100-year rule alone fixes 1900 but breaks 2000. A fix that breaks something that used to work is a regression. It's why engineers re-run every test after every change, and why the order of rules matters."
 real = "Lotus 1-2-3 treated 1900 as a leap year, and Microsoft Excel still copies that mistake on purpose so old spreadsheets keep working. On 29 February 2012, a leap-day bug took down parts of Microsoft Azure."
+
+# Harbor: the first Pro district. Bugs that took down real companies.
+
+[[level]]
+district = 1
+title = "Ferry Terminal"
+story = "Ticket pages load fast since the new cache went in. Then a passenger calls: the account page shows someone else's name and bookings."
+spec = "Public pages (starting with /public) are shared by everyone: their cache key is just the page. Every other page is cached per user: the user id and the page, like 7:/account."
+call = "cache_key"
+interval = 2.4
+lines = [
+  "fn cache_key(user_id: u32, page: &str) -> String {",
+  [
+    "    // every page is shared",
+    "    if page.starts_with(\"/public\") { return page.to_string(); }",
+    "    if page.starts_with(\"/account\") { return page.to_string(); }",
+  ],
+  ["    page.to_string()", "    format!(\"{user_id}\")", "    format!(\"{user_id}:{page}\")"],
+  "}",
+]
+cases = [
+  ["7, \"/account\"", "\"7:/account\""],
+  ["7, \"/public/timetable\"", "\"/public/timetable\""],
+  ["9, \"/account\"", "\"9:/account\""],
+  ["9, \"/bookings\"", "\"9:/bookings\""],
+  ["3, \"/public/fares\"", "\"/public/fares\""],
+  ["7, \"/bookings\"", "\"7:/bookings\""],
+]
+lesson_title = "A cache must know who is asking"
+lesson = "A cache keyed only by the page hands the first visitor's private page to everyone after them. Shared pages can share a key; private pages need the user in the key, or no caching at all. Caching makes systems fast, and wrong caching makes them leak."
+real = "On 25 December 2015, during a traffic attack on Steam, a caching configuration change made Valve's servers show some users' account pages to other users. Valve said about 34,000 people's personal information may have been exposed."
+
+[[level]]
+district = 1
+title = "Harbor Radio"
+story = "Harbor Radio's hit song keeps climbing the charts. Tonight the play counter jumped from two billion to minus two billion."
+spec = "Add new plays to the total. If the result no longer fits in an i32, return None so the counter can be upgraded. Never return a wrong number."
+call = "add_plays"
+interval = 2.4
+lines = [
+  "fn add_plays(total: i32, new: i32) -> Option<i32> {",
+  ["    Some(total.wrapping_add(new))", "    Some(total.saturating_add(new))", "    total.checked_add(new)"],
+  "}",
+]
+cases = [
+  ["10, 5", "Some(15)"],
+  ["2_147_483_600, 100", "None"],
+  ["2_147_483_647, 0", "Some(2_147_483_647)"],
+  ["0, 0", "Some(0)"],
+  ["2_000_000_000, 147_483_647", "Some(2_147_483_647)"],
+  ["2_147_483_647, 1", "None"],
+]
+lesson_title = "Every number has a ceiling"
+lesson = "An i32 tops out at 2,147,483,647. Past that, wrapping arithmetic jumps to a huge negative number, and saturating quietly sticks at the maximum: both are wrong answers that look like answers. Rust's checked_add says so out loud with None, so the caller has to handle it."
+real = "In December 2014, Gangnam Style approached 2,147,483,647 views on YouTube, the largest number a signed 32-bit integer can hold, and YouTube upgraded its view counter to 64 bits."
+
+[[level]]
+district = 1
+title = "Customs House"
+story = "Traders upload their papers to Customs. Someone just uploaded a file called ../../etc/passwd, and the server tried to save it."
+spec = "Store an upload under /srv/uploads/. Refuse (return None) any name that contains .. or starts with /, so nobody can reach files outside the uploads folder."
+call = "upload_path"
+interval = 2.3
+lines = [
+  "fn upload_path(name: &str) -> Option<String> {",
+  ["    // (no check for ..)", "    if name.contains(\"..\") { return None; }"],
+  ["    // (no check for absolute paths)", "    if name.ends_with('/') { return None; }", "    if name.starts_with('/') { return None; }"],
+  "    Some(format!(\"/srv/uploads/{name}\"))",
+  "}",
+]
+cases = [
+  ["\"manifest.pdf\"", "Some(\"/srv/uploads/manifest.pdf\")"],
+  ["\"../../etc/passwd\"", "None"],
+  ["\"/etc/shadow\"", "None"],
+  ["\"2026/cargo.csv\"", "Some(\"/srv/uploads/2026/cargo.csv\")"],
+  ["\"papers/../../../root\"", "None"],
+  ["\"/root/.ssh/id_rsa\"", "None"],
+]
+lesson_title = "Never trust a name from outside"
+lesson = "File names come from users, and users can type paths. Blocking .. alone still lets /etc/shadow through. Security fixes must close every way in, not just the one in the bug report. Real systems go further and resolve the final path, then check it is still inside the folder."
+real = "In October 2021, Apache HTTP Server 2.4.49 shipped a path traversal flaw (CVE-2021-41773) that attackers exploited within days. The 2.4.50 fix was incomplete and a second variant (CVE-2021-42013) needed another release."
+
+[[level]]
+district = 1
+title = "Fish Market"
+story = "Stallholders withdraw their takings at closing time, all at once. The market's account just went negative."
+spec = "Apply each withdrawal in order, but only if the money is still there at that moment. Return the final balance. The balance must never go below zero."
+call = "settle"
+interval = 2.3
+lines = [
+  "fn settle(balance: i64, withdrawals: &[i64]) -> i64 {",
+  "    let mut balance = balance;",
+  "    let checked = balance; // read once, when the requests arrived",
+  "    for w in withdrawals {",
+  ["        if *w <= checked { balance -= w; }", "        if *w < balance { balance -= w; }", "        if *w <= balance { balance -= w; }"],
+  "    }",
+  "    balance",
+  "}",
+]
+cases = [
+  ["100, &[60, 60]", "40"],
+  ["100, &[100]", "0"],
+  ["50, &[20, 20, 20]", "10"],
+  ["0, &[5]", "0"],
+  ["100, &[30, 30, 30]", "10"],
+  ["80, &[80, 1]", "0"],
+]
+lesson_title = "Check and act at the same moment"
+lesson = "The code checked the balance once, then let every withdrawal through against that stale number. When many requests arrive together, \"check, then act\" lets each one pass a check that is no longer true. Real systems make the check and the update one atomic step: a database transaction, a lock, or a single conditional update."
+real = "In March 2014 the Bitcoin bank Flexcoin shut down after an attacker sent many transfer requests at the same time, each one passing a balance check before any had been subtracted. The attacker took 896 bitcoins."
+
+[[level]]
+district = 1
+title = "Shipyard"
+story = "The shipyard's cranes report to a central server. It hiccuped for a second, and now every crane is retrying nonstop. The server can't get back up."
+spec = "After a failed request, wait 100 ms, then double the wait after every further failure: 100, 200, 400 and so on (attempt 0 is the first retry). Never wait more than 10,000 ms."
+call = "retry_delay_ms"
+interval = 2.2
+lines = [
+  "fn retry_delay_ms(attempt: u32) -> u32 {",
+  ["    let delay = 100;", "    let delay = 100 * attempt;", "    let delay = 100 * 2u32.pow(attempt);"],
+  ["    delay", "    delay.max(10_000)", "    delay.min(10_000)"],
+  "}",
+]
+cases = [
+  ["0", "100"],
+  ["1", "200"],
+  ["3", "800"],
+  ["6", "6400"],
+  ["7", "10_000"],
+  ["10", "10_000"],
+]
+lesson_title = "Back off, or keep it down"
+lesson = "When a service stumbles, clients that retry instantly turn a blip into an outage: a retry storm. Exponential backoff spreads retries out, and the cap keeps waits sane. Production systems also add random jitter so thousands of clients don't retry in lockstep."
+real = "On 23 September 2010 Facebook was down for about two and a half hours. A bad configuration value made every client try to fix it by querying the databases at once, a feedback loop that kept them overloaded until the site was taken offline to break it."

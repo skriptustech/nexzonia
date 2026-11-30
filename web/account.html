@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexzonia account</title>
+<script>if (location.hostname.startsWith("www.")) location.replace(location.href.replace("://www.", "://"));</script>
+<style>
+  :root { --bg: #f4f2ee; --panel: #fff; --ink: #1d1b19; --muted: #6b6560; --line: #e2ddd6; --accent: #3a5bd9; --on-accent: #fff; --ok: #1f8a4c; --bad: #c8372d; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #141312; --panel: #1e1c1a; --ink: #ece8e2; --muted: #9a938b; --line: #34302c; --accent: #8ea4ff; --on-accent: #10142a; --ok: #4cc27f; --bad: #ff6b5e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: .02em; }
+  h2 { font-size: 20px; margin: 0 0 8px; }
+  .muted { color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-top: 20px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  button, .button { font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 10px 16px; text-decoration: none; display: inline-block; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .plan { flex: 1 1 200px; border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .price { font-size: 24px; font-weight: 700; }
+  .notice { border-left: 4px solid var(--ok); padding: 8px 12px; background: color-mix(in srgb, var(--ok) 10%, transparent); border-radius: 6px; }
+  .notice.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+  ul { padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nexzonia</h1>
+  <p class="muted">Your account for the city of Nex.</p>
+  <p><a class="button" href="/">← Back to Nex</a></p>
+  <div id="notice" role="status"></div>
+  <section id="account" aria-live="polite"><p>Loading…</p></section>
+  <section id="pro" hidden>
+    <h2>Nexzonia Pro</h2>
+    <p>Pro opens the advanced districts of Nex, starting with <b>Harbor</b>: bugs that took down real companies.</p>
+    <ul>
+      <li>Caches that leak private pages (Steam, 2015)</li>
+      <li>Integer overflow (YouTube's view counter, 2014)</li>
+      <li>Path traversal (Apache, 2021)</li>
+      <li>Race conditions (Flexcoin, 2014)</li>
+      <li>Retry storms (Facebook, 2010)</li>
+    </ul>
+    <p class="muted">Every new Pro district is included. Old Town stays free forever.</p>
+    <div id="plans" class="row"></div>
+  </section>
+</main>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const post = (url, body) =>
+    fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+
+  const params = new URLSearchParams(location.search);
+  if (params.get("pro") === "welcome") $("notice").innerHTML = '<p class="notice">Welcome to Pro! Harbor is open. It can take a few seconds to show up.</p>';
+  if (params.get("error")) $("notice").innerHTML = '<p class="notice bad">Sign-in didn\'t work. Please try again.</p>';
+
+  function money({ amount, currency }) {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount / 100);
+  }
+
+  async function go(url, body) {
+    const res = await post(url, body);
+    const data = await res.json().catch(() => ({}));
+    if (data.url) location.href = data.url;
+    else $("notice").innerHTML = '<p class="notice bad">That didn\'t work. Please try again in a moment.</p>';
+  }
+
+  const me = await fetch("/api/me").then((r) => r.json()).catch(() => ({ signedIn: false, pro: false }));
+  if (!me.signedIn) {
+    $("account").innerHTML = `
+      <h2>Sign in</h2>
+      <p>Save your city across devices and get Nexzonia Pro. You can keep playing Old Town without an account.</p>
+      <div class="row">
+        <a class="button primary" href="/api/auth/google/start">Continue with Google</a>
+        <a class="button primary" href="/api/auth/github/start">Continue with GitHub</a>
+      </div>`;
+  } else {
+    $("account").innerHTML = `
+      <h2></h2>
+      <p>${me.pro ? "You have <b>Nexzonia Pro</b>." : "You're on the free plan: Old Town."} Your progress saves to your account.</p>
+      <div class="row">
+        ${me.billing ? '<button id="manage">Manage subscription</button>' : ""}
+        <button id="logout">Sign out</button>
+      </div>`;
+    $("account").querySelector("h2").textContent = `Signed in as ${me.name}`;
+    $("logout").onclick = async () => { await post("/api/auth/logout"); location.reload(); };
+    if (me.billing) $("manage").onclick = () => go("/api/pro/portal");
+  }
+
+  if (!me.pro) {
+    $("pro").hidden = false;
+    const plans = await fetch("/api/pro/plans").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    $("plans").innerHTML = !plans
+      ? '<p class="muted">Prices are unavailable right now.</p>'
+      : [["monthly", "per month"], ["yearly", "per year"]].map(([plan, per]) => `
+          <div class="plan">
+            <div class="price">${money(plans[plan])}</div>
+            <div class="muted">${per}</div>
+            <p><button class="primary" data-plan="${plan}">${me.signedIn ? "Get Pro" : "Sign in to get Pro"}</button></p>
+          </div>`).join("");
+    for (const b of $("plans").querySelectorAll("button")) {
+      b.onclick = () => (me.signedIn ? go("/api/pro/checkout", { plan: b.dataset.plan }) : $("account").scrollIntoView());
+    }
+  }
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ use bevy::{
     ui_widgets::Button,
     window::PrimaryWindow,
 };
-use nex_levels::{LEVELS, Line};
+use nex_levels::{DISTRICTS, LEVELS, Line};
 
 const INK: Color = Color::srgb(0.11, 0.106, 0.098);
 const MUTED: Color = Color::srgb(0.42, 0.4, 0.38);
@@ -158,9 +158,16 @@ fn build(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
     let n = level.cases.len();
     let verified = game.verified.iter().filter(|&&v| v).count();
 
-    p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(2), ..default() }).with_children(|h| {
-        h.spawn((Text::new(format!("Shift {}/{} · {}", game.lvl + 1, LEVELS.len(), level.title)), fonts.bold(18.0), TextColor(INK)));
-        h.spawn((Text::new("Old Town · free district"), fonts.body(13.0), TextColor(MUTED)));
+    let district = &DISTRICTS[level.district];
+    let in_district: Vec<usize> = (0..LEVELS.len()).filter(|&i| LEVELS[i].district == level.district).collect();
+    let shift = in_district.iter().position(|&i| i == game.lvl).unwrap_or(0) + 1;
+    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::FlexStart, ..default() }).with_children(|row| {
+        row.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(2), ..default() }).with_children(|h| {
+            h.spawn((Text::new(format!("Shift {shift}/{} · {}", in_district.len(), level.title)), fonts.bold(18.0), TextColor(INK)));
+            let kind = if district.pro { "Pro district" } else { "free district" };
+            h.spawn((Text::new(format!("{} · {kind}", district.name)), fonts.body(13.0), TextColor(MUTED)));
+        });
+        button(row, fonts, Act::Account, if game.signed_in { "Account" } else { "Sign in" }, false);
     });
     p.spawn(Node { column_gap: px(14), align_items: AlignItems::Center, ..default() }).with_children(|r| {
         let trust = game.trust as f32 / 100.0;
@@ -246,6 +253,22 @@ fn build(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
     });
 
     p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() }).with_children(|s| match game.phase {
+        Phase::Briefing if game.locked() => {
+            s.spawn((Text::new(format!("{} is a Pro district", district.name)), fonts.title(26.0), TextColor(INK)));
+            s.spawn((
+                Text::new(format!(
+                    "{} has bugs that took down real companies: leaking caches, overflowing counters, path traversal, \
+                     race conditions and retry storms. Nexzonia Pro opens it, and every Pro district after it.",
+                    district.name
+                )),
+                fonts.body(16.0),
+                TextColor(INK),
+            ));
+            s.spawn(Node { column_gap: px(10), flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..default() }).with_children(|r| {
+                button(r, fonts, Act::Account, if game.signed_in { "Get Pro" } else { "Sign in to get Pro" }, true);
+                button(r, fonts, Act::Replay, "Replay Old Town", false);
+            });
+        }
         Phase::Briefing => {
             s.spawn((Text::new(level.title), fonts.title(26.0), TextColor(INK)));
             s.spawn((Text::new(level.story), fonts.body(16.0), TextColor(INK)));
@@ -285,6 +308,7 @@ fn build(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
         Phase::Won => {
             let stars = game.stars[game.lvl] as usize;
             let last = game.lvl + 1 == LEVELS.len();
+            let district_done = last || LEVELS[game.lvl + 1].district != level.district;
             s.spawn((Text::new(format!("{}{}", "★".repeat(stars), "☆".repeat(3 - stars))), fonts.body(28.0), TextColor(GOLD)));
             s.spawn((Text::new(format!("Fixed: {}", level.lesson_title)), fonts.title(24.0), TextColor(INK)));
             s.spawn((Text::new(level.lesson), fonts.body(16.0), TextColor(INK)));
@@ -299,14 +323,25 @@ fn build(p: &mut ChildSpawnerCommands, game: &Game, fonts: &Fonts) {
                 )],
             ));
             s.spawn((Text::new(format!("Nex grew: new homes went up around {}.", level.title)), fonts.bold(15.0), TextColor(OK)));
-            if last {
+            if district_done {
                 s.spawn((
-                    Text::new("Old Town is complete. Read the spec, watch what fails, change one thing, verify everything: that loop is the heart of software engineering. The next district of Nex is under construction."),
+                    Text::new(format!(
+                        "{} is complete. Read the spec, watch what fails, change one thing, verify everything: that loop is the heart of software engineering.{}",
+                        district.name,
+                        if last { " The next district of Nex is under construction." } else { "" }
+                    )),
                     fonts.body(15.0),
                     TextColor(INK),
                 ));
             }
-            button(s, fonts, Act::Next, if last { "Play Old Town again" } else { "Next shift" }, true);
+            let next = if last {
+                "Play Old Town again".to_string()
+            } else if district_done {
+                format!("On to {}", DISTRICTS[LEVELS[game.lvl + 1].district].name)
+            } else {
+                "Next shift".to_string()
+            };
+            button(s, fonts, Act::Next, &next, true);
         }
         Phase::Lost => {
             s.spawn((Text::new("Outage!"), fonts.title(26.0), TextColor(BAD)));

@@ -6,11 +6,19 @@ use std::fmt::Write;
 
 #[derive(Deserialize)]
 struct File {
+    district: Vec<District>,
     level: Vec<Level>,
 }
 
 #[derive(Deserialize)]
+struct District {
+    name: String,
+    pro: bool,
+}
+
+#[derive(Deserialize)]
 struct Level {
+    district: usize,
     title: String,
     story: String,
     spec: String,
@@ -33,7 +41,11 @@ enum Line {
 fn main() {
     println!("cargo::rerun-if-changed=levels.toml");
     let file: File = toml::from_str(&std::fs::read_to_string("levels.toml").unwrap()).unwrap();
-    let mut out = String::from("pub static LEVELS: &[Level] = &[\n");
+    let mut out = String::from("pub static DISTRICTS: &[District] = &[\n");
+    for d in &file.district {
+        writeln!(out, "  District {{ name: {:?}, pro: {} }},", d.name, d.pro).unwrap();
+    }
+    out.push_str("];\npub static LEVELS: &[Level] = &[\n");
     let mut modules = String::new();
 
     for (i, l) in file.level.iter().enumerate() {
@@ -48,9 +60,9 @@ fn main() {
         let cases: Vec<String> = l.cases.iter().map(|(a, e)| format!("Case {{ args: {a:?}, expected: {e:?} }}")).collect();
         writeln!(
             out,
-            "  Level {{ title: {:?}, story: {:?}, spec: {:?}, call: {:?}, interval: {:?}, lines: &[{}], cases: &[{}], \
+            "  Level {{ district: {}, title: {:?}, story: {:?}, spec: {:?}, call: {:?}, interval: {:?}, lines: &[{}], cases: &[{}], \
              lesson_title: {:?}, lesson: {:?}, real: {:?}, run: level_{i}::run, expected: level_{i}::expected }},",
-            l.title, l.story, l.spec, l.call, l.interval, lines.join(", "), cases.join(", "), l.lesson_title, l.lesson, l.real
+            l.district, l.title, l.story, l.spec, l.call, l.interval, lines.join(", "), cases.join(", "), l.lesson_title, l.lesson, l.real
         )
         .unwrap();
 
@@ -79,7 +91,10 @@ fn main() {
             }
         }
         let expected: String =
-            l.cases.iter().enumerate().map(|(c, (_, e))| format!("    {c} => format!(\"{{:?}}\", {e}),\n")).collect();
+            // `None` has no type on its own, but prints the same whatever its type.
+            l.cases.iter().enumerate().map(|(c, (_, e))| {
+                if e == "None" { format!("    {c} => \"None\".into(),\n") } else { format!("    {c} => format!(\"{{:?}}\", {e}),\n") }
+            }).collect();
         writeln!(
             modules,
             "  pub fn run(combo: usize, case: usize) -> String {{ match (combo, case) {{\n{arms}    _ => unreachable!() }} }}\n  \
