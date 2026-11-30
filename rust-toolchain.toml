@@ -1,5 +1,4 @@
-# The same Rust everywhere: locally, in CI and for deploys. Bevy 0.20 needs 1.97.1 or newer.
+# The same Rust locally and in CI, so levels.json holds the same answers everywhere.
 [toolchain]
 channel = "1.100.1"
-targets = ["wasm32-unknown-unknown"]
 profile = "minimal"

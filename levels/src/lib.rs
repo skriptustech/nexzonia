@@ -1,7 +1,5 @@
-//! The rules of Nex shared by the game and the server: the puzzles, and building with stars.
-//! Pure Rust with no engine.
-
-pub mod city;
+//! The puzzles of Nex, checked in Rust: every level starts broken and has exactly one fix, and
+//! game/levels.json holds what the real Rust code answers. Nothing here ships; the game reads the JSON.
 
 pub struct District {
     pub name: &'static str,
@@ -29,7 +27,7 @@ pub struct Level {
     pub spec: &'static str,
     pub call: &'static str,
     /// Seconds between requests.
-    pub interval: f32,
+    pub interval: f64,
     pub lines: &'static [Line],
     pub cases: &'static [Case],
     pub lesson_title: &'static str,
@@ -118,5 +116,37 @@ mod tests {
     #[test]
     fn bank_shows_the_float_error() {
         assert_eq!(LEVELS[0].serve(&LEVELS[0].start(), 0).got, "0.30000000000000004");
+    }
+
+    /// game/levels.json: every level, and what its Rust answers to every request under every
+    /// combination of options. Combination k picks option (k / stride) % n on each choice line,
+    /// first choice line fastest. A stale file is rewritten and the test fails, so commit the new one.
+    #[test]
+    fn levels_json_is_current() {
+        use serde_json::json;
+        let levels: Vec<_> = LEVELS
+            .iter()
+            .map(|l| {
+                let lines: Vec<_> = l.lines.iter().map(|line| match line {
+                    Line::Fixed(s) => json!(s),
+                    Line::Choice(opts) => json!(opts),
+                }).collect();
+                let combos: usize = l.lines.iter().map(|line| if let Line::Choice(o) = line { o.len() } else { 1 }).product();
+                let cases: Vec<_> = l.cases.iter().enumerate().map(|(c, case)| json!({ "args": case.args, "want": (l.expected)(c) })).collect();
+                let answers: Vec<Vec<String>> = (0..combos).map(|k| (0..l.cases.len()).map(|c| (l.run)(k, c)).collect()).collect();
+                json!({
+                    "district": l.district, "title": l.title, "story": l.story, "spec": l.spec, "call": l.call,
+                    "interval": l.interval, "lines": lines, "cases": cases, "answers": answers,
+                    "lesson_title": l.lesson_title, "lesson": l.lesson, "real": l.real,
+                })
+            })
+            .collect();
+        let districts: Vec<_> = DISTRICTS.iter().map(|d| json!({ "name": d.name, "pro": d.pro })).collect();
+        let fresh = serde_json::to_string_pretty(&json!({ "districts": districts, "levels": levels })).unwrap() + "\n";
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../game/levels.json");
+        if std::fs::read_to_string(path).ok().as_deref() != Some(fresh.as_str()) {
+            std::fs::write(path, fresh).unwrap();
+            panic!("game/levels.json was stale and has been rewritten: commit it");
+        }
     }
 }

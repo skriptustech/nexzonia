@@ -1,0 +1,951 @@
+{
+  "districts": [
+    {
+      "name": "Old Town",
+      "pro": false
+    },
+    {
+      "name": "Harbor",
+      "pro": true
+    }
+  ],
+  "levels": [
+    {
+      "answers": [
+        [
+          "0.30000000000000004",
+          "25.0",
+          "3.3000000000000003",
+          "0.8999999999999999",
+          "5.0",
+          "3.9"
+        ],
+        [
+          "0.0",
+          "25.0",
+          "3.0",
+          "1.0",
+          "5.0",
+          "4.0"
+        ],
+        [
+          "0.3",
+          "25.0",
+          "3.3",
+          "0.89",
+          "5.0",
+          "3.9"
+        ],
+        [
+          "0.3",
+          "25.0",
+          "3.3",
+          "0.9",
+          "5.0",
+          "3.9"
+        ]
+      ],
+      "call": "total",
+      "cases": [
+        {
+          "args": "&[0.1, 0.2]",
+          "want": "0.3"
+        },
+        {
+          "args": "&[19.99, 5.01]",
+          "want": "25.0"
+        },
+        {
+          "args": "&[1.1, 2.2]",
+          "want": "3.3"
+        },
+        {
+          "args": "&[0.6, 0.3]",
+          "want": "0.9"
+        },
+        {
+          "args": "&[4.5, 0.5]",
+          "want": "5.0"
+        },
+        {
+          "args": "&[2.75, 1.15]",
+          "want": "3.9"
+        }
+      ],
+      "district": 0,
+      "interval": 2.6,
+      "lesson": "Computers store most decimals as tiny binary fractions, so 0.1 + 0.2 comes out as 0.30000000000000004. Code that handles money rounds to whole cents, or counts in whole cents from the start. Watch out: rounding down looks right too, until 0.6 + 0.3 arrives.",
+      "lesson_title": "Computers round decimals",
+      "lines": [
+        "fn total(prices: &[f64]) -> f64 {",
+        "    let mut sum = 0.0;",
+        "    for p in prices { sum += p; }",
+        [
+          "    sum",
+          "    sum.round()",
+          "    (sum * 100.0).floor() / 100.0",
+          "    (sum * 100.0).round() / 100.0"
+        ],
+        "}"
+      ],
+      "real": "In 1982 the Vancouver Stock Exchange started a new index at 1,000 and chopped off extra decimal places instead of rounding, thousands of times a day. Less than two years later it read about 520 when it should have been about 1,100.",
+      "spec": "Add up the prices in a basket and return the total in dollars and cents.",
+      "story": "Customers' receipts show totals like $0.30000000000000004. The phones won't stop ringing.",
+      "title": "Nex Bank"
+    },
+    {
+      "answers": [
+        [
+          "100.0",
+          "0.0",
+          "10.0",
+          "2.0",
+          "20.0",
+          "1.0"
+        ],
+        [
+          "22.47191011235955",
+          "0.0",
+          "2.2471910112359548",
+          "0.449438202247191",
+          "4.4943820224719095",
+          "0.2247191011235955"
+        ],
+        [
+          "445.0",
+          "0.0",
+          "44.5",
+          "8.9",
+          "89.0",
+          "4.45"
+        ]
+      ],
+      "call": "to_newton_seconds",
+      "cases": [
+        {
+          "args": "100.0",
+          "want": "445.0"
+        },
+        {
+          "args": "0.0",
+          "want": "0.0"
+        },
+        {
+          "args": "10.0",
+          "want": "44.5"
+        },
+        {
+          "args": "2.0",
+          "want": "8.9"
+        },
+        {
+          "args": "20.0",
+          "want": "89.0"
+        },
+        {
+          "args": "1.0",
+          "want": "4.45"
+        }
+      ],
+      "district": 0,
+      "interval": 2.5,
+      "lesson": "\"100\" means nothing until you know: 100 what? The code passed pound-force seconds straight through as newton-seconds, and the 0.0 request passing hid the problem. Engineers put units in names and convert at the border between two systems.",
+      "lesson_title": "A number needs its unit",
+      "lines": [
+        "fn to_newton_seconds(pound_seconds: f64) -> f64 {",
+        "    const NEWTONS_PER_POUND: f64 = 4.45;",
+        [
+          "    pound_seconds",
+          "    pound_seconds / NEWTONS_PER_POUND",
+          "    pound_seconds * NEWTONS_PER_POUND"
+        ],
+        "}"
+      ],
+      "real": "In 1999 NASA lost the $125 million Mars Climate Orbiter. Software from one team reported thrust in pound-force seconds; the navigation software expected newton-seconds. The spacecraft came in far too low at Mars and was lost.",
+      "spec": "The engines report thrust in pound-force seconds. Navigation needs newton-seconds. One pound-force second is 4.45 newton-seconds.",
+      "story": "A new engine supplier just plugged into the rocket's navigation. The burn numbers look... small.",
+      "title": "Spaceport"
+    },
+    {
+      "answers": [
+        [
+          "\"Hi, Tanaka!\"",
+          "\"Hi, traveler!\"",
+          "\"Hi, traveler!\"",
+          "\"Hi, Okafor!\"",
+          "\"Hi, Nullman!\"",
+          "\"Hi, traveler!\""
+        ],
+        [
+          "\"Hi, Tanaka!\"",
+          "\"Hi, Null!\"",
+          "\"Hi, traveler!\"",
+          "\"Hi, Okafor!\"",
+          "\"Hi, Nullman!\"",
+          "\"Hi, Null!\""
+        ],
+        [
+          "\"Hi, Tanaka!\"",
+          "\"Hi, traveler!\"",
+          "\"Hi, !\"",
+          "\"Hi, Okafor!\"",
+          "\"Hi, Nullman!\"",
+          "\"Hi, traveler!\""
+        ]
+      ],
+      "call": "greet",
+      "cases": [
+        {
+          "args": "\"Tanaka\"",
+          "want": "\"Hi, Tanaka!\""
+        },
+        {
+          "args": "\"Null\"",
+          "want": "\"Hi, Null!\""
+        },
+        {
+          "args": "\"\"",
+          "want": "\"Hi, traveler!\""
+        },
+        {
+          "args": "\"Okafor\"",
+          "want": "\"Hi, Okafor!\""
+        },
+        {
+          "args": "\"Nullman\"",
+          "want": "\"Hi, Nullman!\""
+        },
+        {
+          "args": "\"Null\"",
+          "want": "\"Hi, Null!\""
+        }
+      ],
+      "district": 0,
+      "interval": 2.4,
+      "lesson": "Someone decided the word \"Null\" must mean \"no name\". But Null is a real surname. When code treats ordinary-looking data as a special signal, real people pay for it. Rust gives \"missing\" its own type, Option, so you never need a magic word.",
+      "lesson_title": "Real data is never a secret signal",
+      "lines": [
+        "fn greet(name: &str) -> String {",
+        [
+          "    if name.is_empty() || name == \"Null\" { return \"Hi, traveler!\".into(); }",
+          "    if name.is_empty() { return \"Hi, traveler!\".into(); }",
+          "    if name == \"Null\" { return \"Hi, traveler!\".into(); }"
+        ],
+        "    format!(\"Hi, {name}!\")",
+        "}"
+      ],
+      "real": "People with the surname Null have reported years of websites rejecting their name and systems treating them as blank, because some software confuses the word with \"no value\".",
+      "spec": "Greet each traveler by surname, like \"Hi, Tanaka!\". Only a blank surname gets \"Hi, traveler!\".",
+      "story": "Travelers are greeted by name. One family keeps getting treated like strangers, and they're furious.",
+      "title": "Passport Office"
+    },
+    {
+      "answers": [
+        [
+          "1985",
+          "1907",
+          "1930",
+          "1900",
+          "1999",
+          "1929"
+        ],
+        [
+          "1985",
+          "2007",
+          "2030",
+          "2000",
+          "1999",
+          "2029"
+        ],
+        [
+          "1985",
+          "2007",
+          "1930",
+          "2000",
+          "1999",
+          "2029"
+        ],
+        [
+          "2085",
+          "1907",
+          "1930",
+          "1900",
+          "2099",
+          "1929"
+        ]
+      ],
+      "call": "full_year",
+      "cases": [
+        {
+          "args": "85",
+          "want": "1985"
+        },
+        {
+          "args": "7",
+          "want": "2007"
+        },
+        {
+          "args": "30",
+          "want": "1930"
+        },
+        {
+          "args": "0",
+          "want": "2000"
+        },
+        {
+          "args": "99",
+          "want": "1999"
+        },
+        {
+          "args": "29",
+          "want": "2029"
+        }
+      ],
+      "district": 0,
+      "interval": 2.3,
+      "lesson": "Storing 85 instead of 1985 saved memory for decades, until 00 meant 1900. You just applied \"windowing\": pick a cutoff and read small numbers as the 2000s. It's a real fix, but it only moves the problem. In 2030 this code breaks again.",
+      "lesson_title": "Shortcuts have expiry dates",
+      "lines": [
+        "fn full_year(yy: u32) -> u32 {",
+        [
+          "    // TODO: what happens after 1999?",
+          "    if yy <= 30 { return 2000 + yy; }",
+          "    if yy < 30 { return 2000 + yy; }",
+          "    if yy > 30 { return 2000 + yy; }"
+        ],
+        "    1900 + yy",
+        "}"
+      ],
+      "real": "The Year 2000 problem. Programs everywhere stored years as two digits. Governments and companies spent hundreds of billions of dollars checking and fixing code before 1 January 2000, which is why so little broke.",
+      "spec": "Turn a two-digit year into a full year. 30 to 99 mean 1930 to 1999. 00 to 29 mean 2000 to 2029.",
+      "story": "It's New Year's Eve, 1999. The records system was written decades ago, when memory was expensive, so it stores years as two digits.",
+      "title": "City Records"
+    },
+    {
+      "answers": [
+        [
+          "true",
+          "false",
+          "true",
+          "true",
+          "true",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "true",
+          "true",
+          "true",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "true",
+          "false",
+          "true",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "false",
+          "false",
+          "false",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "false",
+          "true",
+          "false",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "false",
+          "false",
+          "false",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "true",
+          "true",
+          "true",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "true",
+          "true",
+          "true",
+          "true"
+        ],
+        [
+          "true",
+          "false",
+          "true",
+          "false",
+          "true",
+          "true"
+        ]
+      ],
+      "call": "is_leap_year",
+      "cases": [
+        {
+          "args": "2024",
+          "want": "true"
+        },
+        {
+          "args": "2023",
+          "want": "false"
+        },
+        {
+          "args": "1900",
+          "want": "false"
+        },
+        {
+          "args": "2000",
+          "want": "true"
+        },
+        {
+          "args": "2100",
+          "want": "false"
+        },
+        {
+          "args": "1996",
+          "want": "true"
+        }
+      ],
+      "district": 0,
+      "interval": 2.2,
+      "lesson": "The 100-year rule alone fixes 1900 but breaks 2000. A fix that breaks something that used to work is a regression. It's why engineers re-run every test after every change, and why the order of rules matters.",
+      "lesson_title": "Exceptions have exceptions",
+      "lines": [
+        "fn is_leap_year(year: u32) -> bool {",
+        [
+          "    // (no 400-year rule)",
+          "    if year % 400 == 0 { return true; }",
+          "    if year % 400 == 0 { return false; }"
+        ],
+        [
+          "    // (no 100-year rule)",
+          "    if year % 100 == 0 { return false; }",
+          "    if year % 100 == 0 { return true; }"
+        ],
+        "    year % 4 == 0",
+        "}"
+      ],
+      "real": "Lotus 1-2-3 treated 1900 as a leap year, and Microsoft Excel still copies that mistake on purpose so old spreadsheets keep working. On 29 February 2012, a leap-day bug took down parts of Microsoft Azure.",
+      "spec": "A year is a leap year if it divides by 4. Except years that divide by 100 are not. Except years that divide by 400 are.",
+      "story": "The city calendar runs everything from payroll to parking. It thinks 1900 had a February 29th.",
+      "title": "Clock Tower"
+    },
+    {
+      "answers": [
+        [
+          "\"/account\"",
+          "\"/public/timetable\"",
+          "\"/account\"",
+          "\"/bookings\"",
+          "\"/public/fares\"",
+          "\"/bookings\""
+        ],
+        [
+          "\"/account\"",
+          "\"/public/timetable\"",
+          "\"/account\"",
+          "\"/bookings\"",
+          "\"/public/fares\"",
+          "\"/bookings\""
+        ],
+        [
+          "\"/account\"",
+          "\"/public/timetable\"",
+          "\"/account\"",
+          "\"/bookings\"",
+          "\"/public/fares\"",
+          "\"/bookings\""
+        ],
+        [
+          "\"7\"",
+          "\"7\"",
+          "\"9\"",
+          "\"9\"",
+          "\"3\"",
+          "\"7\""
+        ],
+        [
+          "\"7\"",
+          "\"/public/timetable\"",
+          "\"9\"",
+          "\"9\"",
+          "\"/public/fares\"",
+          "\"7\""
+        ],
+        [
+          "\"/account\"",
+          "\"7\"",
+          "\"/account\"",
+          "\"9\"",
+          "\"3\"",
+          "\"7\""
+        ],
+        [
+          "\"7:/account\"",
+          "\"7:/public/timetable\"",
+          "\"9:/account\"",
+          "\"9:/bookings\"",
+          "\"3:/public/fares\"",
+          "\"7:/bookings\""
+        ],
+        [
+          "\"7:/account\"",
+          "\"/public/timetable\"",
+          "\"9:/account\"",
+          "\"9:/bookings\"",
+          "\"/public/fares\"",
+          "\"7:/bookings\""
+        ],
+        [
+          "\"/account\"",
+          "\"7:/public/timetable\"",
+          "\"/account\"",
+          "\"9:/bookings\"",
+          "\"3:/public/fares\"",
+          "\"7:/bookings\""
+        ]
+      ],
+      "call": "cache_key",
+      "cases": [
+        {
+          "args": "7, \"/account\"",
+          "want": "\"7:/account\""
+        },
+        {
+          "args": "7, \"/public/timetable\"",
+          "want": "\"/public/timetable\""
+        },
+        {
+          "args": "9, \"/account\"",
+          "want": "\"9:/account\""
+        },
+        {
+          "args": "9, \"/bookings\"",
+          "want": "\"9:/bookings\""
+        },
+        {
+          "args": "3, \"/public/fares\"",
+          "want": "\"/public/fares\""
+        },
+        {
+          "args": "7, \"/bookings\"",
+          "want": "\"7:/bookings\""
+        }
+      ],
+      "district": 1,
+      "interval": 2.4,
+      "lesson": "A cache keyed only by the page hands the first visitor's private page to everyone after them. Shared pages can share a key; private pages need the user in the key, or no caching at all. Caching makes systems fast, and wrong caching makes them leak.",
+      "lesson_title": "A cache must know who is asking",
+      "lines": [
+        "fn cache_key(user_id: u32, page: &str) -> String {",
+        [
+          "    // every page is shared",
+          "    if page.starts_with(\"/public\") { return page.to_string(); }",
+          "    if page.starts_with(\"/account\") { return page.to_string(); }"
+        ],
+        [
+          "    page.to_string()",
+          "    format!(\"{user_id}\")",
+          "    format!(\"{user_id}:{page}\")"
+        ],
+        "}"
+      ],
+      "real": "On 25 December 2015, during a traffic attack on Steam, a caching configuration change made Valve's servers show some users' account pages to other users. Valve said about 34,000 people's personal information may have been exposed.",
+      "spec": "Public pages (starting with /public) are shared by everyone: their cache key is just the page. Every other page is cached per user: the user id and the page, like 7:/account.",
+      "story": "Ticket pages load fast since the new cache went in. Then a passenger calls: the account page shows someone else's name and bookings.",
+      "title": "Ferry Terminal"
+    },
+    {
+      "answers": [
+        [
+          "Some(15)",
+          "Some(-2147483596)",
+          "Some(2147483647)",
+          "Some(0)",
+          "Some(2147483647)",
+          "Some(-2147483648)"
+        ],
+        [
+          "Some(15)",
+          "Some(2147483647)",
+          "Some(2147483647)",
+          "Some(0)",
+          "Some(2147483647)",
+          "Some(2147483647)"
+        ],
+        [
+          "Some(15)",
+          "None",
+          "Some(2147483647)",
+          "Some(0)",
+          "Some(2147483647)",
+          "None"
+        ]
+      ],
+      "call": "add_plays",
+      "cases": [
+        {
+          "args": "10, 5",
+          "want": "Some(15)"
+        },
+        {
+          "args": "2_147_483_600, 100",
+          "want": "None"
+        },
+        {
+          "args": "2_147_483_647, 0",
+          "want": "Some(2147483647)"
+        },
+        {
+          "args": "0, 0",
+          "want": "Some(0)"
+        },
+        {
+          "args": "2_000_000_000, 147_483_647",
+          "want": "Some(2147483647)"
+        },
+        {
+          "args": "2_147_483_647, 1",
+          "want": "None"
+        }
+      ],
+      "district": 1,
+      "interval": 2.4,
+      "lesson": "An i32 tops out at 2,147,483,647. Past that, wrapping arithmetic jumps to a huge negative number, and saturating quietly sticks at the maximum: both are wrong answers that look like answers. Rust's checked_add says so out loud with None, so the caller has to handle it.",
+      "lesson_title": "Every number has a ceiling",
+      "lines": [
+        "fn add_plays(total: i32, new: i32) -> Option<i32> {",
+        [
+          "    Some(total.wrapping_add(new))",
+          "    Some(total.saturating_add(new))",
+          "    total.checked_add(new)"
+        ],
+        "}"
+      ],
+      "real": "In December 2014, Gangnam Style approached 2,147,483,647 views on YouTube, the largest number a signed 32-bit integer can hold, and YouTube upgraded its view counter to 64 bits.",
+      "spec": "Add new plays to the total. If the result no longer fits in an i32, return None so the counter can be upgraded. Never return a wrong number.",
+      "story": "Harbor Radio's hit song keeps climbing the charts. Tonight the play counter jumped from two billion to minus two billion.",
+      "title": "Harbor Radio"
+    },
+    {
+      "answers": [
+        [
+          "Some(\"/srv/uploads/manifest.pdf\")",
+          "Some(\"/srv/uploads/../../etc/passwd\")",
+          "Some(\"/srv/uploads//etc/shadow\")",
+          "Some(\"/srv/uploads/2026/cargo.csv\")",
+          "Some(\"/srv/uploads/papers/../../../root\")",
+          "Some(\"/srv/uploads//root/.ssh/id_rsa\")"
+        ],
+        [
+          "Some(\"/srv/uploads/manifest.pdf\")",
+          "None",
+          "Some(\"/srv/uploads//etc/shadow\")",
+          "Some(\"/srv/uploads/2026/cargo.csv\")",
+          "None",
+          "Some(\"/srv/uploads//root/.ssh/id_rsa\")"
+        ],
+        [
+          "Some(\"/srv/uploads/manifest.pdf\")",
+          "Some(\"/srv/uploads/../../etc/passwd\")",
+          "Some(\"/srv/uploads//etc/shadow\")",
+          "Some(\"/srv/uploads/2026/cargo.csv\")",
+          "Some(\"/srv/uploads/papers/../../../root\")",
+          "Some(\"/srv/uploads//root/.ssh/id_rsa\")"
+        ],
+        [
+          "Some(\"/srv/uploads/manifest.pdf\")",
+          "None",
+          "Some(\"/srv/uploads//etc/shadow\")",
+          "Some(\"/srv/uploads/2026/cargo.csv\")",
+          "None",
+          "Some(\"/srv/uploads//root/.ssh/id_rsa\")"
+        ],
+        [
+          "Some(\"/srv/uploads/manifest.pdf\")",
+          "Some(\"/srv/uploads/../../etc/passwd\")",
+          "None",
+          "Some(\"/srv/uploads/2026/cargo.csv\")",
+          "Some(\"/srv/uploads/papers/../../../root\")",
+          "None"
+        ],
+        [
+          "Some(\"/srv/uploads/manifest.pdf\")",
+          "None",
+          "None",
+          "Some(\"/srv/uploads/2026/cargo.csv\")",
+          "None",
+          "None"
+        ]
+      ],
+      "call": "upload_path",
+      "cases": [
+        {
+          "args": "\"manifest.pdf\"",
+          "want": "Some(\"/srv/uploads/manifest.pdf\")"
+        },
+        {
+          "args": "\"../../etc/passwd\"",
+          "want": "None"
+        },
+        {
+          "args": "\"/etc/shadow\"",
+          "want": "None"
+        },
+        {
+          "args": "\"2026/cargo.csv\"",
+          "want": "Some(\"/srv/uploads/2026/cargo.csv\")"
+        },
+        {
+          "args": "\"papers/../../../root\"",
+          "want": "None"
+        },
+        {
+          "args": "\"/root/.ssh/id_rsa\"",
+          "want": "None"
+        }
+      ],
+      "district": 1,
+      "interval": 2.3,
+      "lesson": "File names come from users, and users can type paths. Blocking .. alone still lets /etc/shadow through. Security fixes must close every way in, not just the one in the bug report. Real systems go further and resolve the final path, then check it is still inside the folder.",
+      "lesson_title": "Never trust a name from outside",
+      "lines": [
+        "fn upload_path(name: &str) -> Option<String> {",
+        [
+          "    // (no check for ..)",
+          "    if name.contains(\"..\") { return None; }"
+        ],
+        [
+          "    // (no check for absolute paths)",
+          "    if name.ends_with('/') { return None; }",
+          "    if name.starts_with('/') { return None; }"
+        ],
+        "    Some(format!(\"/srv/uploads/{name}\"))",
+        "}"
+      ],
+      "real": "In October 2021, Apache HTTP Server 2.4.49 shipped a path traversal flaw (CVE-2021-41773) that attackers exploited within days. The 2.4.50 fix was incomplete and a second variant (CVE-2021-42013) needed another release.",
+      "spec": "Store an upload under /srv/uploads/. Refuse (return None) any name that contains .. or starts with /, so nobody can reach files outside the uploads folder.",
+      "story": "Traders upload their papers to Customs. Someone just uploaded a file called ../../etc/passwd, and the server tried to save it.",
+      "title": "Customs House"
+    },
+    {
+      "answers": [
+        [
+          "-20",
+          "0",
+          "-10",
+          "0",
+          "10",
+          "-1"
+        ],
+        [
+          "40",
+          "100",
+          "10",
+          "0",
+          "10",
+          "79"
+        ],
+        [
+          "40",
+          "0",
+          "10",
+          "0",
+          "10",
+          "0"
+        ]
+      ],
+      "call": "settle",
+      "cases": [
+        {
+          "args": "100, &[60, 60]",
+          "want": "40"
+        },
+        {
+          "args": "100, &[100]",
+          "want": "0"
+        },
+        {
+          "args": "50, &[20, 20, 20]",
+          "want": "10"
+        },
+        {
+          "args": "0, &[5]",
+          "want": "0"
+        },
+        {
+          "args": "100, &[30, 30, 30]",
+          "want": "10"
+        },
+        {
+          "args": "80, &[80, 1]",
+          "want": "0"
+        }
+      ],
+      "district": 1,
+      "interval": 2.3,
+      "lesson": "The code checked the balance once, then let every withdrawal through against that stale number. When many requests arrive together, \"check, then act\" lets each one pass a check that is no longer true. Real systems make the check and the update one atomic step: a database transaction, a lock, or a single conditional update.",
+      "lesson_title": "Check and act at the same moment",
+      "lines": [
+        "fn settle(balance: i64, withdrawals: &[i64]) -> i64 {",
+        "    let mut balance = balance;",
+        "    let checked = balance; // read once, when the requests arrived",
+        "    for w in withdrawals {",
+        [
+          "        if *w <= checked { balance -= w; }",
+          "        if *w < balance { balance -= w; }",
+          "        if *w <= balance { balance -= w; }"
+        ],
+        "    }",
+        "    balance",
+        "}"
+      ],
+      "real": "In March 2014 the Bitcoin bank Flexcoin shut down after an attacker sent many transfer requests at the same time, each one passing a balance check before any had been subtracted. The attacker took 896 bitcoins.",
+      "spec": "Apply each withdrawal in order, but only if the money is still there at that moment. Return the final balance. The balance must never go below zero.",
+      "story": "Stallholders withdraw their takings at closing time, all at once. The market's account just went negative.",
+      "title": "Fish Market"
+    },
+    {
+      "answers": [
+        [
+          "100",
+          "100",
+          "100",
+          "100",
+          "100",
+          "100"
+        ],
+        [
+          "0",
+          "100",
+          "300",
+          "600",
+          "700",
+          "1000"
+        ],
+        [
+          "100",
+          "200",
+          "800",
+          "6400",
+          "12800",
+          "102400"
+        ],
+        [
+          "10000",
+          "10000",
+          "10000",
+          "10000",
+          "10000",
+          "10000"
+        ],
+        [
+          "10000",
+          "10000",
+          "10000",
+          "10000",
+          "10000",
+          "10000"
+        ],
+        [
+          "10000",
+          "10000",
+          "10000",
+          "10000",
+          "12800",
+          "102400"
+        ],
+        [
+          "100",
+          "100",
+          "100",
+          "100",
+          "100",
+          "100"
+        ],
+        [
+          "0",
+          "100",
+          "300",
+          "600",
+          "700",
+          "1000"
+        ],
+        [
+          "100",
+          "200",
+          "800",
+          "6400",
+          "10000",
+          "10000"
+        ]
+      ],
+      "call": "retry_delay_ms",
+      "cases": [
+        {
+          "args": "0",
+          "want": "100"
+        },
+        {
+          "args": "1",
+          "want": "200"
+        },
+        {
+          "args": "3",
+          "want": "800"
+        },
+        {
+          "args": "6",
+          "want": "6400"
+        },
+        {
+          "args": "7",
+          "want": "10000"
+        },
+        {
+          "args": "10",
+          "want": "10000"
+        }
+      ],
+      "district": 1,
+      "interval": 2.2,
+      "lesson": "When a service stumbles, clients that retry instantly turn a blip into an outage: a retry storm. Exponential backoff spreads retries out, and the cap keeps waits sane. Production systems also add random jitter so thousands of clients don't retry in lockstep.",
+      "lesson_title": "Back off, or keep it down",
+      "lines": [
+        "fn retry_delay_ms(attempt: u32) -> u32 {",
+        [
+          "    let delay = 100;",
+          "    let delay = 100 * attempt;",
+          "    let delay = 100 * 2u32.pow(attempt);"
+        ],
+        [
+          "    delay",
+          "    delay.max(10_000)",
+          "    delay.min(10_000)"
+        ],
+        "}"
+      ],
+      "real": "On 23 September 2010 Facebook was down for about two and a half hours. A bad configuration value made every client try to fix it by querying the databases at once, a feedback loop that kept them overloaded until the site was taken offline to break it.",
+      "spec": "After a failed request, wait 100 ms, then double the wait after every further failure: 100, 200, 400 and so on (attempt 0 is the first retry). Never wait more than 10,000 ms.",
+      "story": "The shipyard's cranes report to a central server. It hiccuped for a second, and now every crane is retrying nonstop. The server can't get back up.",
+      "title": "Shipyard"
+    }
+  ]
+}
