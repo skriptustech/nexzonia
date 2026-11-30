@@ -23,7 +23,7 @@ struct Level {
     story: String,
     spec: String,
     call: String,
-    interval: f32,
+    interval: f64,
     lines: Vec<Line>,
     cases: Vec<(String, String)>,
     lesson_title: String,

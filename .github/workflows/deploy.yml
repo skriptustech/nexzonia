@@ -1,6 +1,6 @@
 name: deploy
 
-# Every push to main tests, builds the game and the server, migrates the database and publishes on Cloudflare.
+# Every push to main checks the levels in Rust, tests and builds the game, migrates the database and publishes on Cloudflare.
 on:
   push:
     branches: [main]
@@ -16,26 +16,19 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - name: Levels and server rules
-        run: cargo test -p nex-levels -p nex-server
-      - name: Tool versions (must match Cargo.lock)
-        id: versions
-        run: |
-          locked() { grep -A1 "name = \"$1\"$" Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p'; }
-          echo "wasm-bindgen=$(locked wasm-bindgen)" >> "$GITHUB_OUTPUT"
-          echo "worker=$(locked worker)" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-bindgen@${{ steps.versions.outputs.wasm-bindgen }},worker-build@${{ steps.versions.outputs.worker }}
+      - name: Levels (each starts broken, has exactly one fix; game/levels.json is current)
+        run: cargo test -p nex-levels
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
+      - name: Game and server rules
+        run: npm test
       - name: Build
         run: web/build.sh
       - name: Database migrations (creates the database on the first run)

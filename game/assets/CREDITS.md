@@ -8,7 +8,7 @@ All models and sounds are by [Kenney](https://kenney.nl) and are CC0 (public dom
 - `models/industrial/`: City Kit (Industrial) 2.0.
 - `models/watercraft/`: Watercraft Pack.
 - `models/cars/`: Car Kit.
-- `sounds/deploy.ogg`, `sounds/fail.ogg`: Interface Sounds. `sounds/fixed.ogg`: Music Jingles.
+- `sounds/deploy.mp3`, `sounds/fail.mp3`: Interface Sounds. `sounds/fixed.mp3`: Music Jingles (converted from Kenney's .ogg so every browser plays them).
 
 Fonts:
 

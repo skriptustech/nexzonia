@@ -1,10 +1,9 @@
-// nexzonia.com: the built game (web/build.sh -> dist/) as static files, and the Rust game
-// server (server/) for /api/*: sign-in, cloud saves and the Pro pass.
+// nexzonia.com: the built game (web/build.sh -> dist/) as static files, and the game server
+// (server/worker.js) for /api/*: sign-in, cloud saves and the Pro pass.
 {
   "name": "nexzonia",
   "compatibility_date": "2026-11-01",
-  "main": "server/build/worker/shim.mjs",
-  "build": { "command": "cd server && worker-build --release" },
+  "main": "server/worker.js",
   "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
   // No database_id: wrangler creates the database on the first deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "nexzonia", "migrations_dir": "server/migrations" }],

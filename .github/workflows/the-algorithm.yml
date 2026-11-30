@@ -30,5 +30,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
-      - name: Levels (each starts broken, has exactly one fix) and server rules
-        run: cargo test -p nex-levels -p nex-server
+      - name: Levels (each starts broken, has exactly one fix; game/levels.json is current)
+        run: cargo test -p nex-levels
+
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Game and server rules
+        run: npm test
