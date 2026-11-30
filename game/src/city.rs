@@ -1,13 +1,19 @@
 //! The city of Nex: an isometric diorama of Kenney tiles. Requests travel from Nex Square to the
 //! service on shift, and every fixed service builds new homes around it.
 
-use crate::{Arrived, Dispatch, Game, LogRow, Phase, panel::Fonts};
+use crate::{Arrived, Dispatch, Game, LogRow, Phase, Tool, panel::Fonts};
 use bevy::{
     camera::ScalingMode, core_pipeline::tonemapping::Tonemapping, light::CascadeShadowConfigBuilder, prelude::*,
     window::PrimaryWindow,
 };
-use nex_levels::{DISTRICTS, LEVELS};
-use std::f32::consts::{FRAC_PI_2, PI};
+use nex_levels::{
+    DISTRICTS, LEVELS,
+    city::{BUILDINGS, Placed},
+};
+use std::{
+    collections::HashMap,
+    f32::consts::{FRAC_PI_2, PI},
+};
 
 pub const PANEL_WIDTH: f32 = 460.0;
 pub const NARROW: f32 = 760.0;
@@ -24,11 +30,30 @@ struct Model {
     scale: f32,
     center: Vec2,
     height: f32,
+    /// How far the model reaches below its origin, before scaling (so it can stand on the ground).
+    sink: f32,
 }
 
 const fn m(path: &'static str, scale: f32, cx: f32, cz: f32, height: f32) -> Model {
-    Model { path, scale, center: Vec2::new(cx, cz), height: height * scale }
+    Model { path, scale, center: Vec2::new(cx, cz), height: height * scale, sink: 0.0 }
 }
+
+impl Model {
+    const fn sunk(mut self, sink: f32) -> Model {
+        self.sink = sink;
+        self
+    }
+}
+
+/// What each building in the catalogue (nex_levels::city::BUILDINGS) looks like, in its order.
+const CATALOGUE: [Model; 6] = [
+    m("suburban/tree-large", 1.8, 0.0, 0.0, 0.77),
+    m("suburban/building-type-c", 0.7, 0.0, 0.0, 1.03),
+    m("commercial/building-c", 0.9, 0.0, 0.0, 0.89),
+    m("industrial/windmill", 0.8, 0.0, 0.0, 1.81).sunk(0.36),
+    m("industrial/water-tower", 0.8, 0.0, 0.0, 2.14),
+    m("commercial/building-skyscraper-a", 0.75, 0.0, 0.0, 2.88),
+];
 
 /// Each district's square (its centre tile) and the square's name, in DISTRICTS order. Districts
 /// are islands of (2 * HALF + 1) tiles, joined by bridges along the main road.
@@ -100,7 +125,7 @@ impl Plugin for CityPlugin {
             .insert_resource(GlobalAmbientLight { color: Color::srgb(1.0, 0.97, 0.92), brightness: 700.0, ..default() })
             .init_resource::<Shake>()
             .add_systems(Startup, setup)
-            .add_systems(Update, (frame_camera, dispatch, packets, fade, broken_service, grow, labels, population, traffic_life));
+            .add_systems(Update, (frame_camera, dispatch, packets, fade, broken_service, grow, labels, population, traffic_life, build_city, show_city));
     }
 }
 
@@ -143,6 +168,15 @@ struct Beacon(usize);
 struct Tag(Vec3, Option<usize>);
 #[derive(Component)]
 struct PopulationText;
+/// Free land and what stands on it, which a new building clears away.
+#[derive(Resource)]
+struct Land(HashMap<IVec2, Vec<Entity>>);
+/// A building the player placed with stars, on this tile.
+#[derive(Component)]
+struct Placement(IVec2);
+/// The build preview under the pointer.
+#[derive(Component)]
+struct Ghost;
 #[derive(Resource, Default)]
 struct Shake(f32);
 #[derive(Resource)]
@@ -165,7 +199,7 @@ fn model(assets: &AssetServer, name: &str) -> WorldAssetRoot {
 
 /// Where a model goes so its footprint is centred on `at`, turned by `turn`.
 fn placed(model: &Model, at: Vec3, turn: Quat) -> Transform {
-    let offset = turn * Vec3::new(model.center.x, 0.0, model.center.y) * model.scale;
+    let offset = turn * Vec3::new(model.center.x, -model.sink, model.center.y) * model.scale;
     Transform::from_translation(at - offset).with_rotation(turn).with_scale(Vec3::splat(model.scale))
 }
 
@@ -262,6 +296,8 @@ fn setup(
         }
     }
 
+    // Free land: tiles the player may build on, and what stands there now (trees, a container).
+    let mut land: HashMap<IVec2, Vec<Entity>> = HashMap::new();
     let mut seed = 7u32;
     let mut rand = move || {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -283,14 +319,17 @@ fn setup(
             } else {
                 let (roll, turn) = (rand(), Quat::from_rotation_y((rand() * 4.0).floor() * FRAC_PI_2));
                 // Harbor's spare land is a container yard; Old Town's is parkland.
+                // This is free land the player can build on; remember what stands on it.
                 if district_of(p) == Some(1) && roll < 0.14 {
-                    commands.spawn((model(&assets, "grass"), at));
+                    let ground = commands.spawn((model(&assets, "grass"), at)).id();
                     let c = &CONTAINERS[(roll * 100.0) as usize % CONTAINERS.len()];
-                    commands.spawn((model(&assets, c.path), placed(c, tile(p) + Vec3::Y * 0.05, turn)));
+                    let box_ = commands.spawn((model(&assets, c.path), placed(c, tile(p) + Vec3::Y * 0.05, turn))).id();
+                    land.insert(p, vec![ground, box_]);
                     continue;
                 }
                 let name = if roll < 0.12 { "grass-trees-tall" } else if roll < 0.32 { "grass-trees" } else { "grass" };
-                commands.spawn((model(&assets, name), at.with_rotation(turn)));
+                let ground = commands.spawn((model(&assets, name), at.with_rotation(turn))).id();
+                land.insert(p, if name == "grass" { vec![] } else { vec![ground] });
             }
         }
     }
@@ -362,6 +401,14 @@ fn setup(
         ],
     ));
 
+    commands.insert_resource(Land(land));
+    commands.spawn((
+        Mesh3d(meshes.add(Cuboid::new(0.96, 0.04, 0.96))),
+        MeshMaterial3d(materials.add(StandardMaterial { base_color: Color::srgba(0.2, 0.9, 0.4, 0.55), unlit: true, alpha_mode: AlphaMode::Blend, ..default() })),
+        Transform::default(),
+        Visibility::Hidden,
+        Ghost,
+    ));
     commands.insert_resource(Fx {
         sphere: sphere.clone(),
         bit: meshes.add(Cuboid::from_length(0.08)),
@@ -643,7 +690,8 @@ fn population(
             node.display = display;
         }
         let district = DISTRICTS[game.level().district].name;
-        let want = format!("City of Nex · {district} · population {}", 120 + built.iter().count() * 40);
+        let people = 120 + built.iter().count() as u32 * 40 + nex_levels::city::people(&game.city);
+        let want = format!("City of Nex · {district} · population {people}");
         if t.0 != want {
             t.0 = want;
         }
@@ -670,5 +718,102 @@ fn traffic_life(time: Res<Time>, mut boats: Query<(&Boat, &mut Transform), Witho
         let right = Vec3::new(-dir.z, 0.0, dir.x) * 0.18;
         tr.translation = from.lerp(to, k) + right + Vec3::Y * 0.11;
         tr.rotation = Quat::from_rotation_y(dir.x.atan2(dir.z));
+    }
+}
+
+/// The tile under the pointer, if the pointer is over the city rather than the panel.
+fn pointed_tile(window: &Window, camera: &Camera, at: &GlobalTransform, touches: &Touches) -> Option<(IVec2, bool)> {
+    let touch = touches.iter_just_pressed().next().map(|t| t.position());
+    let pos = touch.or(window.cursor_position())?;
+    let over_panel = if window.width() >= NARROW { pos.x > window.width() - PANEL_WIDTH } else { pos.y > window.height() * 0.42 };
+    if over_panel {
+        return None;
+    }
+    let ray = camera.viewport_to_world(at, pos).ok()?;
+    let t = -ray.origin.y / ray.direction.y;
+    let hit = ray.origin + *ray.direction * t;
+    Some((IVec2::new(hit.x.round() as i32, hit.z.round() as i32), touch.is_some()))
+}
+
+/// Build mode: a ghost tile follows the pointer, green where the tool can act; a click acts.
+fn build_city(
+    mut game: ResMut<Game>,
+    land: Res<Land>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    camera: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut ghost: Query<(&mut Transform, &mut Visibility, &MeshMaterial3d<StandardMaterial>), With<Ghost>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+) {
+    let (Ok(window), Ok((camera, at)), Ok((mut tr, mut vis, mat))) = (window.single(), camera.single(), ghost.single_mut()) else { return };
+    let pointed = if game.building { pointed_tile(window, camera, at, &touches) } else { None };
+    let Some((p, touched)) = pointed else {
+        *vis = Visibility::Hidden;
+        return;
+    };
+    let unlocked = district_of(p).is_some_and(|d| !DISTRICTS[d].pro || game.pro);
+    let occupied = game.city.iter().position(|c| c.x == p.x && c.z == p.y);
+    let ok = match game.tool {
+        Tool::Place(b) => land.0.contains_key(&p) && unlocked && occupied.is_none() && BUILDINGS[b].cost <= game.stars_left(),
+        Tool::Remove => occupied.is_some(),
+    };
+    *vis = if land.0.contains_key(&p) || occupied.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+    tr.translation = tile(p) + Vec3::Y * 0.08;
+    if let Some(mut m) = materials.get_mut(&mat.0) {
+        m.base_color = if ok { Color::srgba(0.2, 0.9, 0.4, 0.55) } else { Color::srgba(0.95, 0.25, 0.2, 0.5) };
+    }
+    if !(ok && (touched || buttons.just_pressed(MouseButton::Left))) {
+        return;
+    }
+    match (game.tool, occupied) {
+        (Tool::Place(b), _) => game.city.push(Placed { x: p.x, z: p.y, building: b }),
+        (Tool::Remove, Some(i)) => {
+            game.city.remove(i);
+        }
+        _ => return,
+    }
+    game.save();
+    commands.spawn((AudioPlayer::new(assets.load("sounds/deploy.ogg")), PlaybackSettings::DESPAWN));
+}
+
+/// Keeps the placed buildings in the world matching the saved city.
+fn show_city(
+    game: Res<Game>,
+    mut land: ResMut<Land>,
+    built: Query<(Entity, &Placement)>,
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+) {
+    if !game.is_changed() {
+        return;
+    }
+    for (e, Placement(p)) in &built {
+        if !game.city.iter().any(|c| c.x == p.x && c.z == p.y) {
+            commands.entity(e).despawn();
+        }
+    }
+    for c in &game.city {
+        let p = IVec2::new(c.x, c.z);
+        if built.iter().any(|(_, Placement(q))| *q == p) {
+            continue;
+        }
+        // Clear the trees or container, then build facing the district's nearest road.
+        if let Some(things) = land.0.get_mut(&p)
+            && !things.is_empty()
+        {
+            for e in things.drain(..) {
+                commands.entity(e).despawn();
+            }
+            commands.spawn((model(&assets, "grass"), Transform::from_translation(tile(p))));
+        }
+        let square = district_of(p).map(|d| SQUARES[d].0).unwrap_or(IVec2::ZERO);
+        let d = square - p;
+        let facing = if d.x.abs() < d.y.abs() { Vec2::new(d.x.signum() as f32, 0.0) } else { Vec2::new(0.0, d.y.signum() as f32) };
+        let turn = Quat::from_rotation_y(facing.x.atan2(facing.y));
+        let look = &CATALOGUE[c.building];
+        commands.spawn((model(&assets, look.path), placed(look, tile(p), turn), Placement(p)));
     }
 }

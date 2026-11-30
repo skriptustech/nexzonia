@@ -5,7 +5,7 @@ mod city;
 mod panel;
 
 use bevy::{asset::AssetMetaCheck, prelude::*, ui_widgets::Activate};
-use nex_levels::{DISTRICTS, LEVELS, Level, Outcome};
+use nex_levels::{DISTRICTS, LEVELS, Level, Outcome, city::Placed};
 
 /// What the shift is doing right now.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,7 +43,18 @@ pub struct Game {
     /// Signed in, and with the Pro pass: both read from the account when the page loads.
     pub signed_in: bool,
     pub pro: bool,
+    /// What the player built with stars, and the build tool when building.
+    pub city: Vec<Placed>,
+    pub building: bool,
+    pub tool: Tool,
     rng: u32,
+}
+
+/// The build tool: place a building from the catalogue, or remove one (refunding its stars).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Place(usize),
+    Remove,
 }
 
 impl Game {
@@ -54,6 +65,16 @@ impl Game {
     /// The shift is in a Pro district and this player has no Pro pass.
     pub fn locked(&self) -> bool {
         DISTRICTS[self.level().district].pro && !self.pro
+    }
+
+    /// Stars earned on shifts and not yet spent on buildings.
+    pub fn stars_left(&self) -> u32 {
+        let earned: u32 = self.stars.iter().map(|&s| s as u32).sum();
+        earned.saturating_sub(nex_levels::city::spent(&self.city))
+    }
+
+    pub fn save(&self) {
+        save::store(&self.stars, &self.city, self.signed_in);
     }
 
     fn start(&mut self, lvl: usize) {
@@ -107,6 +128,9 @@ pub enum Act {
     Replay,
     /// The account page: sign in, Pro pass, subscription.
     Account,
+    /// In or out of build mode.
+    Build,
+    Tool(Tool),
 }
 
 fn main() {
@@ -123,6 +147,9 @@ fn main() {
         stars,
         signed_in: save::flag("nex.signed-in"),
         pro: save::flag("nex.pro"),
+        city: save::load_city(),
+        building: false,
+        tool: Tool::Place(1),
         rng: 0x9E37_79B9,
     };
     game.start(game.stars.iter().position(|&s| s == 0).unwrap_or(0));
@@ -182,6 +209,9 @@ fn act(
         }
         Act::Replay => game.start(0),
         Act::Account => save::open_account(),
+        Act::Build if matches!(game.phase, Phase::Live | Phase::Paused) => {}
+        Act::Build => game.building = !game.building,
+        Act::Tool(tool) => game.tool = tool,
     }
 }
 
@@ -238,7 +268,7 @@ fn receive(mut arrived: MessageReader<Arrived>, mut game: ResMut<Game>) {
             let lvl = game.lvl;
             game.stars[lvl] = game.stars[lvl].max(stars);
             game.phase = Phase::Won;
-            save::store(&game.stars, game.signed_in);
+            game.save();
         } else if game.trust == 0 {
             game.phase = Phase::Lost;
         }
@@ -250,6 +280,7 @@ fn receive(mut arrived: MessageReader<Arrived>, mut game: ResMut<Game>) {
 mod save {
     /// Every district's stars, despite the name (kept so earlier saves still load).
     const KEY: &str = "nex.old-town.stars";
+    const CITY_KEY: &str = "nex.city";
 
     /// A "1" the page stored, such as nex.pro.
     pub fn flag(_key: &str) -> bool {
@@ -277,18 +308,29 @@ mod save {
         stars
     }
 
-    pub fn store(stars: &[u8], _signed_in: bool) {
-        let _text = stars.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
+    /// What the player built; an unreadable save counts as nothing built.
+    pub fn load_city() -> Vec<nex_levels::city::Placed> {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(saved) = storage().and_then(|s| s.get_item(CITY_KEY).ok().flatten()) {
+            return nex_levels::city::parse(&saved).unwrap_or_default();
+        }
+        vec![]
+    }
+
+    pub fn store(stars: &[u8], city: &[nex_levels::city::Placed], _signed_in: bool) {
+        let _stars = stars.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
+        let _city = nex_levels::city::format(city);
         #[cfg(target_arch = "wasm32")]
         if let Some(s) = storage() {
-            let _ = s.set_item(KEY, &_text);
+            let _ = s.set_item(KEY, &_stars);
+            let _ = s.set_item(CITY_KEY, &_city);
         }
         // Fire and forget: the server keeps the best stars, so a lost save is caught up by the next.
         #[cfg(target_arch = "wasm32")]
         if _signed_in && let Some(w) = web_sys::window() {
             let init = web_sys::RequestInit::new();
             init.set_method("PUT");
-            init.set_body(&format!("{{\"stars\":\"{_text}\"}}").into());
+            init.set_body(&format!("{{\"stars\":\"{_stars}\",\"city\":\"{_city}\"}}").into());
             let _ = w.fetch_with_str_and_init("/api/progress", &init);
         }
     }
